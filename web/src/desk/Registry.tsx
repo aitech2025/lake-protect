@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Building2, Landmark, MapPinned, Plus } from "lucide-react";
 import { api, ApiError, fmtDate, fmtDateTime } from "../api";
 import { isAdmin, useAuth } from "../auth";
+import { AreaFilter, NO_AREA, useAreaParams, type Area } from "../components/AreaFilter";
 import { useAsync, usePageTitle } from "../components/Bits";
 import { Drawer } from "../components/Drawer";
 import { MapView } from "../components/MapView";
@@ -20,7 +21,13 @@ const PAGE = 100;
 type Tab = "assets" | "candidates" | "departments";
 const TABS: Tab[] = ["assets", "candidates", "departments"];
 
-type RegAsset = { id: string; asset_code: string; display_name: string; category_code: string; lifecycle_status: string; baseline_date: string | null; source_authority: string };
+type RegAsset = {
+  id: string; asset_code: string; display_name: string; category_code: string; lifecycle_status: string; baseline_date: string | null; source_authority: string;
+  district: string | null; mandal: string | null; village: string | null;
+};
+/** The area as query parameters for the registry API (D-070). */
+const areaQuery = (area: Area, q: URLSearchParams) => (["district", "mandal", "village"] as const).forEach((k) => area[k] && q.set(k, area[k]));
+const placeOf = (p: { district: string | null; mandal: string | null; village: string | null }) => [p.village, p.mandal, p.district].filter(Boolean).join(", ");
 type Department = { id: string; code: string; name: string; parent_id: string | null; is_active: boolean };
 type Candidate = {
   id: string; candidate_code: string; display_name: string; category_hint: string | null; district: string | null; mandal: string | null; village: string | null;
@@ -84,9 +91,11 @@ function RegisteredAssets({ departments }: { departments: Department[] }) {
   const [open, setOpen] = useState<RegAsset | null>(null);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [area, setArea] = useAreaParams();
   const q = new URLSearchParams({ limit: String(Math.min(limit, 500)) });
   if (category) q.set("category", category);
-  const { data, error, status, loading, reload } = useAsync(() => api<{ items: RegAsset[] }>(`${BASE}/assets?${q}`), [category, limit]);
+  areaQuery(area, q);
+  const { data, error, status, loading, reload } = useAsync(() => api<{ items: RegAsset[] }>(`${BASE}/assets?${q}`), [q.toString()]);
   const seen = useAsync(() => api<{ items: RegAsset[] }>(`${BASE}/assets?limit=500`), []);
   const categories = useMemo(() => Array.from(new Set((seen.data?.items ?? []).map((a) => a.category_code))).sort(), [seen.data]);
   const needle = term.trim().toLocaleLowerCase();
@@ -102,6 +111,8 @@ function RegisteredAssets({ departments }: { departments: Department[] }) {
               {categories.map((c) => <option key={c} value={c}>{t(`registry.category_name.${c}`, { defaultValue: c })}</option>)}
             </select>
           </label>
+          <AreaFilter places={seen.data?.items ?? []} value={area} onChange={(a) => { setArea(a); setLimit(PAGE); }} testId="registry-area" />
+          {(area.district || area.mandal || area.village) && <button type="button" className="btn quiet" onClick={() => setArea(NO_AREA)}>{t("assets.clear_area_filters")}</button>}
           <span className="spacer" />
           {isAdmin(user) && <button type="button" className="btn" onClick={() => setAdding(true)} data-testid="registry-add"><Plus aria-hidden="true" />{t("registry.add_asset")}</button>}
         </div>
@@ -113,7 +124,7 @@ function RegisteredAssets({ departments }: { departments: Department[] }) {
         <TableRegion label={t("registry.tab.assets")}>
           <table className="grid" data-testid="registry-assets">
             <thead>
-              <tr><th>{t("registry.col.code")}</th><th>{t("registry.col.name")}</th><th>{t("registry.category")}</th><th>{t("registry.col.authority")}</th><th>{t("registry.col.lifecycle")}</th><th>{t("registry.col.baseline")}</th></tr>
+              <tr><th>{t("registry.col.code")}</th><th>{t("registry.col.name")}</th><th>{t("registry.category")}</th><th>{t("registry.col.place")}</th><th>{t("registry.col.authority")}</th><th>{t("registry.col.lifecycle")}</th><th>{t("registry.col.baseline")}</th></tr>
             </thead>
             <tbody>
               {rows.map((a) => (
@@ -121,6 +132,7 @@ function RegisteredAssets({ departments }: { departments: Department[] }) {
                   <td className="mono"><button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setOpen(a); }}>{a.asset_code}</button></td>
                   <td>{a.display_name}</td>
                   <td>{t(`registry.category_name.${a.category_code}`, { defaultValue: a.category_code })}</td>
+                  <td className="small">{placeOf(a) || "–"}</td>
                   <td><Authority value={a.source_authority} /></td>
                   <td><span className={`pill ${a.lifecycle_status === "ACTIVE" ? "ok" : "closed"}`}>{t(`registry.lifecycle.${a.lifecycle_status}`, { defaultValue: a.lifecycle_status })}</span></td>
                   <td className="mono">{a.baseline_date ? fmtDate(a.baseline_date, i18n.language) : "–"}</td>
@@ -288,11 +300,21 @@ function Candidates() {
   const { t, i18n } = useTranslation();
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<Candidate | null>(null);
-  const { data, error, status, loading, reload } = useAsync(() => api<{ items: Candidate[]; notice: string }>(`${BASE}/candidate-assets?limit=${PAGE}&offset=${offset}`), [offset]);
+  const [area, setArea] = useAreaParams();
+  const q = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
+  areaQuery(area, q);
+  const { data, error, status, loading, reload } = useAsync(() => api<{ items: Candidate[]; notice: string }>(`${BASE}/candidate-assets?${q}`), [q.toString()]);
+  const seen = useAsync(() => api<{ items: Candidate[] }>(`${BASE}/candidate-assets?limit=500`), []);
   const place = (c: Candidate) => [c.village, c.mandal, c.district].filter(Boolean).join(", ") || t("dashboard.not_recorded");
   return (
     <>
       <p className="banner warn" style={{ marginBottom: 16 }} data-testid="candidate-notice">{t("registry.candidate_notice")}</p>
+      <div className="toolbar">
+        <div className="toolbar-row">
+          <AreaFilter places={seen.data?.items ?? []} value={area} onChange={(a) => { setArea(a); setOffset(0); }} testId="candidate-area" />
+          {(area.district || area.mandal || area.village) && <button type="button" className="btn quiet" onClick={() => setArea(NO_AREA)}>{t("assets.clear_area_filters")}</button>}
+        </div>
+      </div>
       <PageState loading={loading && !data} error={error} status={status} onRetry={reload} />
       {data && data.items.length === 0 && <EmptyState icon={<MapPinned aria-hidden="true" />} title={t("registry.no_candidates")}>{t("registry.no_candidates_help")}</EmptyState>}
       {data && data.items.length > 0 && (

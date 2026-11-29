@@ -397,6 +397,83 @@ fieldset { min-width: 0; }
 .segmented .chip[aria-pressed="true"], .segmented .chip[aria-selected="true"] { background: transparent; box-shadow: none; }
 .chip-count { font: 500 var(--fs-xs) var(--font-mono); color: var(--text-3); }
 
+/* A page's top-level sections: full-width underlined tabs; the filters for a section sit below them. */
+.chips.page-tabs { display: flex; flex-wrap: nowrap; gap: 4px; width: 100%; margin: 0 0 16px; padding: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--line-strong); overflow-x: auto; scrollbar-width: thin; }
+.page-tabs .chip { min-height: 42px; padding: 8px 14px; border-radius: 0; font-size: var(--fs-md); color: var(--text-2); }
+.page-tabs .chip:hover { color: var(--text); background: var(--surface-2); }
+.page-tabs .chip[aria-selected="true"], .page-tabs .chip[aria-pressed="true"] { color: var(--accent); background: transparent; box-shadow: none; font-weight: 600; }
+.page-tabs .chip .chip-thumb { inset: auto 6px -1px 6px; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); box-shadow: none; }
+.page-tabs .chip-count { padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); }
+.page-tabs .chip[aria-selected="true"] .chip-count { background: var(--accent-tint); color: var(--accent); }
+/* The sections inside a top-level tab (Lands: government, endowment, forest). */
+.chips.sub-tabs { margin: -4px 0 16px; }
+.sub-tabs .pill { margin-left: 2px; }
+
+/* Records (D-070): a register's list, its removed rows, and the add and import forms. */
+.records-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.records-bar .toggle-line { margin: 0; }
+.removed-row td { color: var(--text-3); background: var(--surface-2); }
+.removed-row td:first-child { text-decoration: line-through; }
+.danger-text { color: var(--open-ink); }
+.remove-form { display: grid; gap: 6px; min-width: 220px; }
+.remove-form textarea { width: 100%; }
+.records-upload { display: grid; gap: 16px; }
+.records-upload .panel { display: grid; gap: 12px; }
+.records-upload details summary { cursor: pointer; color: var(--accent); }
+.planned-kind { display: grid; gap: 8px; max-width: 46rem; margin-bottom: 16px; }
+.planned-kind ul { margin: 0 0 0 18px; }
+
+/* A row's name that opens it (Overview, Registry, Officials): used on several pages, so it lives here. */
+.row-open { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
+.row-open:hover { color: var(--accent-hover); text-decoration: underline; }
+.row-open svg { color: var(--text-3); }
+
+/* Officials (D-070): a list of people with their channels, a drawer to edit one, and a closed delivery log. */
+.people-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 20px 0 10px; }
+.people-search { min-width: min(320px, 100%); }
+.people-list td { vertical-align: middle; }
+.channel-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.channel-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.channel-badge.on { background: var(--ok-tint); color: var(--ok-ink); border-color: color-mix(in srgb, var(--ok-dot) 35%, transparent); }
+.channel-badge.warn { background: var(--review-tint); color: var(--review-ink); border-color: color-mix(in srgb, var(--review-dot) 40%, transparent); }
+.channel-badge.off { background: var(--surface-2); color: var(--text-3); border-color: var(--line); }
+.delivery-log { margin-top: 24px; }
+.delivery-log > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; }
+.delivery-log > summary::-webkit-details-marker { display: none; }
+.delivery-log > summary::before { content: "▸"; color: var(--text-3); transition: transform var(--t-fast) var(--ease); }
+.delivery-log[open] > summary::before { transform: rotate(90deg); }
+.delivery-log-body { display: grid; gap: 12px; margin-top: 14px; }
+.log-filters { align-items: flex-end; }
+.column-chooser { position: relative; }
+.column-chooser > summary { list-style: none; }
+.column-chooser > summary::-webkit-details-marker { display: none; }
+.column-chooser fieldset { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); display: grid; gap: 6px; min-width: 200px; margin: 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-lg); }
+.column-chooser label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.drawer .person { gap: 14px; }
+
+/* Citizen channel health (D-070). */
+.about-page { display: grid; gap: 8px; margin-bottom: 16px; max-width: 60rem; }
+.about-page ol { margin: 0 0 0 20px; display: grid; gap: 4px; }
+.health-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.health-grid .panel { display: grid; gap: 10px; }
+.health-grid .panel + .panel { margin-top: 0; }
+.health-grid .wide { grid-column: 1 / -1; }
+.health-grid h2 { display: flex; align-items: center; gap: 8px; }
+.health-grid h2 svg { width: 18px; height: 18px; color: var(--text-3); }
+.health-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.health-check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start; }
+.health-check > svg { width: 18px; height: 18px; margin-top: 2px; }
+.health-check.ok > svg { color: var(--ok-dot); }
+.health-check.attention > svg { color: var(--review-dot); }
+.health-check > span { display: grid; gap: 2px; }
+.health-figures { display: flex; gap: 12px; }
+.health-figures > div { display: grid; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); min-width: 120px; }
+.health-figures b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.health-figures span { font-size: var(--fs-xs); color: var(--text-3); }
+.health-figures .late { background: var(--open-tint); }
+.health-figures .late b { color: var(--open-ink); }
+@media (max-width: 900px) { .health-grid { grid-template-columns: 1fr; } }
+
 /* Status pills: a dot and a word, never colour alone. */
 .pill {
   display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 1px 8px; border-radius: var(--r-sm);
@@ -1071,3 +1148,24 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 .detail-decision .gps-row { grid-template-columns: 1fr 1fr; }
 .detail-decision .gps-row .btn { grid-column: 1 / -1; justify-self: start; }
 .notification-dot::after { content: attr(data-count); }
+
+/* Ask GeoGuard (D-071): a thread of questions and answers, and the records each answer used. */
+.copilot { max-width: 60rem; }
+.title-icon { width: 24px; height: 24px; margin-right: 8px; vertical-align: -3px; color: var(--accent); }
+.copilot-rules { margin-bottom: 16px; }
+.copilot-thread { display: grid; gap: 18px; margin-bottom: 16px; }
+.copilot-examples .chips { margin-top: 8px; }
+.copilot-examples .chip { white-space: normal; text-align: left; }
+.copilot-turn { display: grid; gap: 8px; }
+.copilot-q { justify-self: end; max-width: 80%; padding: 10px 14px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); background: var(--accent); color: var(--text-on-accent); }
+.copilot-a { display: grid; gap: 8px; }
+.copilot-a p, .copilot-a ul, .copilot-a ol { margin: 0; }
+.copilot-a ul, .copilot-a ol { padding-left: 20px; display: grid; gap: 4px; }
+.copilot-thinking::after { content: " …"; animation: pulse-dots 1.2s steps(3, end) infinite; }
+@keyframes pulse-dots { 0% { opacity: 0.3; } 50% { opacity: 1; } 100% { opacity: 0.3; } }
+.copilot-records summary { cursor: pointer; color: var(--accent); }
+.copilot-table { margin-top: 10px; overflow-x: auto; }
+.copilot-table h3 { margin-bottom: 4px; }
+.copilot-ask { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 0; background: var(--surface); }
+.copilot-ask textarea { width: 100%; resize: vertical; min-height: 52px; padding: 10px 12px; border: 1px solid var(--line-control); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; }
+@media (prefers-reduced-motion: reduce) { .copilot-thinking::after { animation: none; } }

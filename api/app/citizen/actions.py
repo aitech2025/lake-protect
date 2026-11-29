@@ -136,7 +136,7 @@ def legal_snapshot(db: Session, alert: Alert, at: dt.datetime) -> dict:
     courts = db.execute(text(
         """
         SELECT k.court, k.case_no, k.status, k.next_hearing FROM court_cases k, candidates c, assets a
-        WHERE c.id = :c AND a.id = c.asset_id AND k.is_demo = :demo
+        WHERE c.id = :c AND a.id = c.asset_id AND k.is_demo = :demo AND k.removed_at IS NULL
           AND ((k.geom IS NOT NULL AND ST_Intersects(k.geom, c.geom)) OR k.asset_id = a.id
                OR (cardinality(k.survey_numbers) > 0 AND k.survey_numbers && a.survey_numbers))
         ORDER BY k.next_hearing NULLS LAST, k.case_no
@@ -144,13 +144,13 @@ def legal_snapshot(db: Session, alert: Alert, at: dt.datetime) -> dict:
     permits = db.execute(text(
         """
         SELECT p.ref, p.kind, p.source, p.valid_from, p.valid_to FROM permits p, candidates c
-        WHERE c.id = :c AND p.is_demo = :demo AND ST_Intersects(p.geom, ST_Buffer(c.geom::geography, 50)::geometry)
+        WHERE c.id = :c AND p.is_demo = :demo AND p.removed_at IS NULL AND ST_Intersects(p.geom, ST_Buffer(c.geom::geography, 50)::geometry)
         ORDER BY p.valid_from DESC
         """), params).mappings().all()
     works = db.execute(text(
         """
         SELECT w.ref, w.agency, w.description, w.starts_on, w.ends_on FROM authorised_works w, candidates c
-        WHERE c.id = :c AND w.is_demo = :demo AND ST_Intersects(w.geom, ST_Buffer(c.geom::geography, 50)::geometry)
+        WHERE c.id = :c AND w.is_demo = :demo AND w.removed_at IS NULL AND ST_Intersects(w.geom, ST_Buffer(c.geom::geography, 50)::geometry)
         ORDER BY w.starts_on DESC
         """), params).mappings().all()
     primary = bsvc.primary_of(bsvc.current_boundary_set(db, asset.id))

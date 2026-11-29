@@ -30,6 +30,8 @@ type Props = {
   world?: boolean;
   /** Panels drawn over the map (heading, legend, note): a world map fits the locations clear of them. */
   avoid?: RefObject<HTMLElement | null>[];
+  /** Keep the drawn map so the browser can print it (the monthly page, D-070). */
+  printable?: boolean;
 };
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -127,7 +129,7 @@ function savedBase(): boolean {
   }
 }
 
-export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, height = "100%", testId, draft, draftClosed = false, onMapClick, world = false, avoid }: Props) {
+export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, height = "100%", testId, draft, draftClosed = false, onMapClick, world = false, avoid, printable = false }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -176,6 +178,7 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       if (cancelled) return;
       const mm = new maplibregl.Map({
         container, style, attributionControl: { compact: true }, maxZoom: 18,
+        ...(printable ? { canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
         ...(world ? { bounds: HYDERABAD, fitBoundsOptions: { padding: 28 } } : { center: CENTRE, zoom: 10 }),
       });
       m = mm;

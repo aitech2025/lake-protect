@@ -159,7 +159,21 @@ class Candidate(Base):
     created_at: Mapped[dt.datetime] = mapped_column(TZ, server_default="now()")
 
 
-class Permit(Base):
+class RecordColumns:
+    """Who added a record, its document, and its removal (migration 0020, D-070). Records are never deleted."""
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    added_at: Mapped[dt.datetime] = mapped_column(TZ, default=lambda: dt.datetime.now(dt.timezone.utc))
+    file_key: Mapped[str | None] = mapped_column(Text)
+    file_name: Mapped[str | None] = mapped_column(Text)
+    content_type: Mapped[str | None] = mapped_column(Text)
+    sha256: Mapped[str | None] = mapped_column(Text)
+    byte_size: Mapped[int | None] = mapped_column(Integer)
+    removed_at: Mapped[dt.datetime | None] = mapped_column(TZ)
+    removed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    removed_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class Permit(RecordColumns, Base):
     __tablename__ = "permits"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     source: Mapped[str] = mapped_column(Text)
@@ -171,7 +185,7 @@ class Permit(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class AuthorisedWork(Base):
+class AuthorisedWork(RecordColumns, Base):
     __tablename__ = "authorised_works"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     agency: Mapped[str] = mapped_column(Text)
@@ -183,7 +197,7 @@ class AuthorisedWork(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class CourtCase(Base):
+class CourtCase(RecordColumns, Base):
     __tablename__ = "court_cases"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     court: Mapped[str] = mapped_column(Text)

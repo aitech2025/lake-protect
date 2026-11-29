@@ -13,33 +13,52 @@ from app.security import current_user, require_roles
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform-registry"])
 
+# District, mandal and village filters (D-070). Names match without regard to case or outer spaces, as
+# the incident list matches them; "-" means "not recorded".
+_AREA = """
+  AND (CAST(:district AS text) IS NULL OR lower(btrim(coalesce({t}.district, ''))) = lower(btrim(CAST(:district AS text))))
+  AND (CAST(:mandal AS text) IS NULL OR lower(btrim(coalesce({t}.mandal, ''))) = lower(btrim(CAST(:mandal AS text))))
+  AND (CAST(:village AS text) IS NULL OR lower(btrim(coalesce({t}.village, ''))) = lower(btrim(CAST(:village AS text))))
+"""
+
+
+def _area(district: str | None, mandal: str | None, village: str | None) -> dict:
+    return {k: ("" if v == "-" else v) if v else None for k, v in (("district", district), ("mandal", mandal), ("village", village))}
+
+
 @router.get("/candidate-assets")
 def list_candidate_assets(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+                         district: str | None = None, mandal: str | None = None, village: str | None = None,
                          actor: User = Depends(require_roles("admin", "senior_official")), db: Session = Depends(get_db)):
     """Unverified reported locations, separate from the registered government asset registry."""
+    area = _area(district, mandal, village)
     rows = db.execute(text("""
       SELECT ca.id, ca.candidate_code, ca.display_name, ca.category_hint, ca.district, ca.mandal, ca.village,
              ca.status, ca.created_at, r.ref AS source_report_ref, ca.detection_candidate_id, ca.incident_id,
              ST_AsGeoJSON(ca.footprint)::json AS footprint
       FROM candidate_assets ca JOIN citizen_reports r ON r.id=ca.source_report_id
-      WHERE NOT ca.is_demo
+      WHERE NOT ca.is_demo""" + _AREA.format(t="ca") + """
       ORDER BY ca.created_at DESC, ca.id LIMIT :limit OFFSET :offset
-    """), {"limit": limit, "offset": offset}).mappings().all()
+    """), {"limit": limit, "offset": offset, **area}).mappings().all()
     chain.record(db, actor_id=actor.id, action="view.candidate_assets", entity="candidate_asset",
-                 details={"count": len(rows), "limit": limit, "offset": offset})
+                 details={"count": len(rows), "limit": limit, "offset": offset, **{k: v for k, v in area.items() if v is not None}})
     db.commit()
     return {"items": [dict(row) for row in rows], "limit": limit, "offset": offset,
             "notice": "Candidate locations are unverified intelligence, not registered government assets."}
 
 @router.get("/assets")
 def list_assets(category: str | None = None, limit: int = Query(100, ge=1, le=500),
-                offset: int = Query(0, ge=0), _: User = Depends(require_roles("admin", "senior_official")), db: Session = Depends(get_db)):
+                offset: int = Query(0, ge=0), district: str | None = None, mandal: str | None = None, village: str | None = None,
+                _: User = Depends(require_roles("admin", "senior_official")), db: Session = Depends(get_db)):
+    # The area comes from the operational location the registry asset is bridged to (migration 0017).
     rows = db.execute(text("""
-      SELECT id,asset_code,display_name,category_code,lifecycle_status,baseline_date,source_authority
-      FROM public_assets WHERE category_code <> 'reported_place'
-        AND (CAST(:category AS text) IS NULL OR category_code=CAST(:category AS text))
-      ORDER BY asset_code LIMIT :limit OFFSET :offset
-    """), {"category":category,"limit":limit,"offset":offset}).mappings()
+      SELECT p.id,p.asset_code,p.display_name,p.category_code,p.lifecycle_status,p.baseline_date,p.source_authority,
+             a.district,a.mandal,a.village
+      FROM public_assets p LEFT JOIN assets a ON a.id = p.legacy_asset_id
+      WHERE p.category_code <> 'reported_place'
+        AND (CAST(:category AS text) IS NULL OR p.category_code=CAST(:category AS text))""" + _AREA.format(t="a") + """
+      ORDER BY p.asset_code LIMIT :limit OFFSET :offset
+    """), {"category":category,"limit":limit,"offset":offset,**_area(district, mandal, village)}).mappings()
     return {"items":[dict(row) for row in rows],"limit":limit,"offset":offset}
 
 @router.post("/assets", status_code=status.HTTP_201_CREATED)

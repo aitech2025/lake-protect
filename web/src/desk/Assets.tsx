@@ -7,39 +7,33 @@ import { isAdmin, useAuth } from "../auth";
 import { AreaFilter, NO_AREA, inArea, useAreaParams, type Placed } from "../components/AreaFilter";
 import { BoundarySeal, useAsync, usePageTitle } from "../components/Bits";
 import { MapView } from "../components/MapView";
+import { Segmented } from "../components/Segmented";
 import { PageState, TableRegion } from "../components/PageState";
 import { AddLocation, pick, type Categories } from "./AddLocation";
 import { Documents, WeeklyRecord } from "./AssetRecord";
 import { CoverageLine, ScreeningSummary } from "./Screening";
 
-/** What GeoGuard watches now and what is planned (app/categories.yaml, D-061). */
-function KindsStrip({ cats, kind, setKind }: { cats: Categories; kind: string; setKind: (k: string) => void }) {
+/** The page's four sections (D-070): lands holds every kind of land other than water. */
+type Group = "all" | "lakes" | "lands" | "citizen";
+const GROUPS: Group[] = ["all", "lakes", "lands", "citizen"];
+const WATER = "water_body";
+const REPORTED = "citizen_reported";
+const groupOf = (category: string): Group => (category === WATER ? "lakes" : category === REPORTED ? "citizen" : "lands");
+
+/** A kind of land that is planned, not yet watched: who holds it and what is still needed (app/categories.yaml, D-061). */
+function PlannedKind({ c }: { c: Categories["items"][number] }) {
   const { t, i18n } = useTranslation();
-  const lang = i18n.language;
   return (
-    <section className="kinds-strip" aria-label={t("locations.what")} data-testid="kinds">
-      <button type="button" className="kind-card" aria-pressed={kind === "all"} onClick={() => setKind("all")}>
-        <b>{t("locations.all")}</b>
-        <span className="small muted">{t("locations.watched_n", { n: cats.items.reduce((a, c) => a + c.watched, 0) })}</span>
-      </button>
-      {cats.items.map((c) =>
-        c.status !== "planned" ? (
-          <button key={c.name} type="button" className="kind-card" aria-pressed={kind === c.name} onClick={() => setKind(c.name)} data-testid={`kind-card-${c.name}`}>
-            <b>{pick(c.label, lang)}</b>
-            <span className="small muted">{c.status === "intake" ? t("locations.from_reports") : t("locations.watched_n", { n: c.watched })}</span>
-          </button>
-        ) : (
-          <details key={c.name} className="kind-card planned" data-testid={`kind-card-${c.name}`}>
-            <summary>
-              <b>{pick(c.label, lang)}</b> <span className="pill closed">{t("locations.planned")}</span>
-            </summary>
-            <p className="small">{t("locations.custodians", { who: c.custodians })}</p>
-            <p className="small">{t("locations.boundary_from", { what: c.boundary_from })}</p>
-            <p className="small"><b>{t("locations.needs")}</b></p>
-            <ul className="small">{c.needs.map((n) => <li key={n}>{n}</li>)}</ul>
-          </details>
-        ),
-      )}
+    <section className="panel planned-kind" data-testid={`planned-${c.name}`}>
+      <div className="person-head">
+        <h2 className="title-s">{pick(c.label, i18n.language)}</h2>
+        <span className="pill closed">{t("locations.planned")}</span>
+      </div>
+      <p>{t("locations.planned_lede")}</p>
+      <p className="small">{t("locations.custodians", { who: c.custodians })}</p>
+      <p className="small">{t("locations.boundary_from", { what: c.boundary_from })}</p>
+      <p className="small"><b>{t("locations.needs")}</b></p>
+      <ul className="small">{c.needs.map((n) => <li key={n}>{n}</li>)}</ul>
     </section>
   );
 }
@@ -134,9 +128,22 @@ export function Assets() {
   }, [linked]);
   const { data, error, status, loading, reload } = useAsync(() => api<{ features: any[] }>("/assets"), []);
   const cats = useAsync(() => api<Categories>("/categories"), []);
-  const [kind, setKind] = useState("all");
-  const [tab, setTab] = useState<"all" | "lakes" | "lands" | "citizen">("all");
   const reports = useAsync(() => api<{ items: any[] }>("/reports"), []);
+  // The section and its sub-section are in the address (?group=lands&kind=forest_land), like the area.
+  const group: Group = GROUPS.includes(params.get("group") as Group) ? (params.get("group") as Group) : "all";
+  const sub = params.get("kind") ?? "all";
+  const go = (g: Group, k = "all") =>
+    setParams((prev) => {
+      const q = new URLSearchParams(prev);
+      q.delete("asset");
+      if (g === "all") q.delete("group"); else q.set("group", g);
+      if (k === "all") q.delete("kind"); else q.set("kind", k);
+      return q;
+    }, { replace: true });
+  // Citizen reported: the reports themselves, or the places made from them (D-063).
+  const tab: "list" | "citizen" = group === "citizen" && sub !== "places" ? "citizen" : "list";
+  const landKinds = (cats.data?.items ?? []).filter((c) => groupOf(c.name) === "lands");
+  const planned = landKinds.find((c) => c.name === sub && c.status === "planned");
   // District, mandal and village, in the address (D-069).
   const [area, setArea] = useAreaParams();
   const [showStopped, setShowStopped] = useState(false);
@@ -148,15 +155,19 @@ export function Assets() {
   const areaKey = `${area.district}|${area.mandal}|${area.village}`;
   const features = useMemo(
     // Places made from citizens' reports are not watched until an official adds them (D-063, D-064),
-    // so choosing their kind shows them all.
-    () => all.filter((f) => (tab === "all" || (tab === "lakes" ? f.properties.category === "water_body" : tab === "lands" ? f.properties.category !== "water_body" && f.properties.category !== "citizen_reported" : false))
-      && (kind === "all" || f.properties.category === kind)
+    // so their section shows them all.
+    () => all.filter((f) => (group === "all" || groupOf(f.properties.category) === group)
+      && (group !== "lands" || sub === "all" || f.properties.category === sub)
       && inArea(f.properties, area)
-      && (showStopped || f.properties.monitored || f.id === selected || kind === "citizen_reported")
+      && (showStopped || f.properties.monitored || f.id === selected || group === "citizen")
       && (!linked || f.id === selected)),
     // `area` is rebuilt on each render; its key says when it changed.
-    [all, kind, areaKey, showStopped, selected, linked, tab],
+    [all, group, sub, areaKey, showStopped, selected, linked],
   );
+  // Each section's count: locations watched, or for citizens, the reports received.
+  const watched = (g: Group) => all.filter((f) => f.properties.monitored && (g === "all" || groupOf(f.properties.category) === g)).length;
+  const counts: Record<Group, number> = { all: watched("all"), lakes: watched("lakes"), lands: watched("lands"), citizen: reports.data?.items.length ?? 0 };
+  const reportedPlaces = all.filter((f) => f.properties.category === REPORTED).length;
   const labelOf = (category: string) => {
     const c = cats.data?.items.find((x) => x.name === category);
     return c ? pick(c.one, lang) : category;
@@ -206,17 +217,51 @@ export function Assets() {
           onAdded={(id, name) => {
             setAdding(false);
             setAdded(name);
-            setKind("all");
+            go("all");
             setSelected(id);
             reload();
             cats.reload();
           }}
         />
       )}
-      {cats.data && tab !== "citizen" && <KindsStrip cats={cats.data} kind={kind} setKind={(k) => { setKind(k); setTab(k === "all" ? "all" : k === "water_body" ? "lakes" : "lands"); }} />}
-      <div className="chips asset-tabs" aria-label={t("assets.tabs")} role="group">
-        {(["all", "lakes", "lands", "citizen"] as const).map((k) => <button key={k} type="button" className="chip" aria-pressed={tab === k} onClick={() => { setTab(k); setKind("all"); setSelected(null); }}>{t(k === "all" ? "group.all" : `assets.tab.${k}`)}</button>)}
-      </div>
+      <Segmented
+        mode="tabs"
+        label={t("assets.tabs")}
+        className="page-tabs"
+        value={group}
+        onChange={(g) => { go(g); setSelected(null); }}
+        options={GROUPS.map((g) => ({ value: g, testId: `location-group-${g}`, label: t(`locations.group.${g}`), count: data ? counts[g] : null }))}
+      />
+      {group === "lands" && cats.data && (
+        <Segmented
+          label={t("locations.land_kinds")}
+          className="sub-tabs"
+          value={sub}
+          onChange={(k) => go("lands", k)}
+          options={[
+            { value: "all", testId: "land-kind-all", label: t("locations.all_land"), count: counts.lands },
+            ...landKinds.map((c) => ({
+              value: c.name, testId: `land-kind-${c.name}`,
+              label: c.status === "planned" ? <>{pick(c.label, lang)} <span className="pill closed">{t("locations.planned")}</span></> : pick(c.label, lang),
+              count: c.status === "planned" ? null : c.watched,
+            })),
+          ]}
+        />
+      )}
+      {group === "citizen" && (
+        <Segmented
+          label={t("locations.citizen_views")}
+          className="sub-tabs"
+          value={sub === "places" ? "places" : "all"}
+          onChange={(k) => go("citizen", k)}
+          options={[
+            { value: "all", testId: "citizen-view-reports", label: t("locations.citizen_reports"), count: counts.citizen },
+            { value: "places", testId: "citizen-view-places", label: t("locations.citizen_places"), count: reportedPlaces },
+          ]}
+        />
+      )}
+      {planned && <PlannedKind c={planned} />}
+      {!planned && (<>
       <section className="asset-registry-filters" data-testid="registry-filters" aria-label={t("assets.registry_filters")}>
         <AreaFilter places={places} value={area} onChange={setArea} />
         {(area.district || area.mandal || area.village) && (
@@ -238,6 +283,7 @@ export function Assets() {
           <MapView boundaries={tab === "citizen" ? undefined : selected ? selectedFc : mapFc} pins={tab === "citizen" ? reportPins : []} />
         </div>
         <div className="list asset-list">
+          {data && (tab === "citizen" ? reportRows.length === 0 : features.length === 0) && <p className="list-empty">{t("locations.none_here")}</p>}
           {tab === "citizen" ? reportRows.map((r) => <button key={r.id} type="button" className="row" onClick={() => navigate(`/reports/${r.id}`)}><span className="bar" style={{ background: "#bb5949" }} /><span><h3>{r.ref} · {t(`reports.what.${r.what}`)}</h3><span className="meta"><span>{r.district ?? t("dashboard.not_recorded")}{r.mandal ? ` · ${r.mandal}` : ""}{r.village ? ` · ${r.village}` : ""}</span><span>{t(`reports.status.${r.status}`)}</span></span></span></button>) : features.map((f) => {
             const p = f.properties;
             return (
@@ -262,6 +308,7 @@ export function Assets() {
           })}
         </div>
       </div>
+      </>)}
       {versions && (
         <section className="section">
           <h2>{t("assets.versions")}</h2>

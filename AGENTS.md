@@ -105,9 +105,13 @@ needs a clear color-keyed legend. Current implementation work is in `Dashboard.t
 `Monthly.tsx`, their stylesheets, and both translation files. Preserve those interaction expectations
 when extending these screens.
 
-The admin-only WhatsApp intake simulator is opt-in with `LP_ENABLE_WHATSAPP_SIMULATOR=true`. It
-creates records flagged `is_demo=true` and uses the actual WhatsApp conversation handler; keep its
-reports/incidents out of live lists, official notifications, and monthly totals.
+The admin-only WhatsApp intake simulator is on by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, D-070). It
+creates records flagged `is_demo=true` and uses the actual WhatsApp conversation handler. The admin
+sees its reports and incidents marked "WhatsApp test"; keep them out of other people's lists,
+official notifications, the Overview and monthly totals.
+
+Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. Never give it a tool
+that writes, and never send it people's details (citizens, owners, claimants) or file contents.
 
 ## Change workflow
 

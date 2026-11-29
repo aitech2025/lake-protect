@@ -29,6 +29,7 @@ const Sources = page(() => import("./desk/Sources"), "Sources");
 const System = page(() => import("./desk/System"), "System");
 const Monthly = page(() => import("./bulletin/Monthly"), "Monthly");
 const WhatsAppTest = page(() => import("./desk/WhatsAppTest"), "WhatsAppTest");
+const Copilot = page(() => import("./desk/Copilot"), "Copilot");
 const ReportPage = page(() => import("./portal/Portal"), "ReportPage");
 const TrackPage = page(() => import("./portal/Portal"), "TrackPage");
 
@@ -73,6 +74,7 @@ export function App() {
         <Route path="/audit" element={desk(<Audit />)} />
         <Route path="/satellites" element={desk(<Satellites />)} />
         <Route path="/monthly" element={desk(<Monthly />)} />
+        <Route path="/ask" element={desk(<Copilot />)} />
         <Route path="/whatsapp-test" element={desk(<WhatsAppTest />)} />
         <Route path="/citizen-operations" element={desk(<CitizenOperations />)} />
       </Route>

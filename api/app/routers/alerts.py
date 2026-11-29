@@ -53,7 +53,9 @@ def list_alerts(
     open (D-060)."""
     items = alert_view.list_alerts(db, state=state, change_type=change_type, cohort=cohort, asset_id=asset_id,
                                    district=district, mandal=mandal, village=village, waiting=waiting,
-                                   new_in_week=week, now=utcnow(), user=user)
+                                   new_in_week=week, now=utcnow(), user=user,
+                                   # The admin also sees the incidents the WhatsApp simulator made, marked as tests (D-070).
+                                   include_tests=user.role == Role.admin.value)
     filters = {"state": state, "change_type": change_type, "cohort": cohort, "asset_id": asset_id, "district": district,
                "mandal": mandal, "village": village, "waiting": waiting, "week": week}
     chain.record(db, actor_id=user.id, action="view.alerts", entity="alert",

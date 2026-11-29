@@ -1,5 +1,5 @@
-/* The monthly page (section 9.4). The map is drawn by the server (api/app/bulletin/render.py);
-   the legend swatches below use exactly the colours it draws with. */
+/* The monthly page (section 9.4). On screen, the world map of the Overview (D-068, D-070); the PDF
+   draws its own map (api/app/bulletin/render.py). */
 .figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 24px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); overflow: hidden; }
 .figure { display: grid; align-content: start; gap: 4px; padding: 16px 20px 18px; border-left: 1px solid var(--line); min-width: 0; }
 .figure:first-child { border-left: 0; }
@@ -9,8 +9,10 @@
 .figure.late b { color: var(--open-ink); }
 .figure.late { background: var(--open-tint); }
 .monthly-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 28px; align-items: start; }
-.monthly-map { margin: 0; padding: 8px; border-radius: var(--r-lg); border: 1px solid var(--line-strong); background: #f0ece2; }
-.monthly-map svg { display: block; width: 100%; height: auto; border-radius: var(--r-md); }
+.monthly-map { margin: 0; }
+.monthly-mapbox { height: clamp(360px, 52vh, 560px); }
+.monthly-scope { margin: 2px 0 6px; font-weight: 600; color: var(--accent); }
+.legend-dot.big { width: 14px; height: 14px; }
 .monthly-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 12px 6px 4px; color: #3d4742; font-size: var(--fs-sm); }
 .monthly-legend span { display: inline-flex; align-items: center; gap: 8px; }
 .legend-swatch { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 3px; }
@@ -38,4 +40,10 @@
   .figure:nth-child(4) { border-left: 1px solid var(--line); }
   .figure:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
-@media print { .page-head .btn, .page-head .chips { display: none; } }
+/* Printing the page prints what is on screen, the map included, for the reader's own area. */
+@media print {
+  .page-head .btn, .page-head .chips, .maplibregl-control-container .maplibregl-ctrl-top-right { display: none; }
+  .monthly-grid { grid-template-columns: 1fr; }
+  .monthly-mapbox { height: 420px; break-inside: avoid; }
+  .figures { break-inside: avoid; }
+}

@@ -1,50 +1,42 @@
-# Role accounts (DECISIONS.md D-065, D-067). GeoGuard holds no real people's accounts yet: these are
-# the sign-in accounts for the four personas. They work on real data only.
+# Role accounts (DECISIONS.md D-065, D-067, D-072). GeoGuard holds no real people's accounts yet: these
+# are the sign-in accounts, one for each persona. They work on real data only.
+# This file is the whole list: `python -m app.seed.accounts` creates any that are missing and switches
+# off every other role account (kept, with its history, but no longer able to sign in or be notified).
 # Contact details are placeholders (.invalid addresses, 0000 numbers): nothing is ever delivered.
-# Areas are real districts: district and field officers see and are told about incidents in them.
+# Areas are real districts: the district and field officers see, and are told about, incidents in
+# them. Between them the four districts hold every watched lake. The admin can change areas on the
+# Officials page.
 users:
-  - {username: demo.admin, name: Demo Admin, role: admin, email: demo.admin@geoguard.invalid, channels: [in_app, email]}
+  - username: demo.admin
+    name: Demo Admin
+    role: admin
+    email: demo.admin@geoguard.invalid
+    channels: [in_app, email]
   - username: demo.senior
     name: Demo Senior Official
     role: senior_official
     email: demo.senior@geoguard.invalid
     phone: "+910000000003"
     channels: [in_app, email]
-  - username: demo.district1
-    name: Demo District Officer 1
+  - username: demo.district
+    name: Demo District Officer
     role: district_officer
-    language: te
-    email: demo.district1@geoguard.invalid
+    email: demo.district@geoguard.invalid
     phone: "+910000000001"
     channels: [in_app, email, sms]
     areas:
       - {district: Hyderabad}
-      - {district: Ranga Reddy}
-  - username: demo.district2
-    name: Demo District Officer 2
-    role: district_officer
-    email: demo.district2@geoguard.invalid
-    phone: "+910000000002"
-    channels: [in_app, email, whatsapp]
-    areas:
       - {district: Medchal–Malkajgiri}
+      - {district: Ranga Reddy}
       - {district: Sangareddy}
-  - username: demo.field1
-    name: Demo Field Officer 1
+  - username: demo.field
+    name: Demo Field Officer
     role: field_officer
-    language: te
-    email: demo.field1@geoguard.invalid
+    email: demo.field@geoguard.invalid
     phone: "+910000000004"
     channels: [in_app, sms]
     areas:
       - {district: Hyderabad}
-      - {district: Ranga Reddy}
-  - username: demo.field2
-    name: Demo Field Officer 2
-    role: field_officer
-    email: demo.field2@geoguard.invalid
-    phone: "+910000000005"
-    channels: [in_app, email]
-    areas:
       - {district: Medchal–Malkajgiri}
+      - {district: Ranga Reddy}
       - {district: Sangareddy}

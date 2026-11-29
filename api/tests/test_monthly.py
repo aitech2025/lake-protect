@@ -64,12 +64,26 @@ def test_monthly_pdf_is_one_page_even_with_many_waiting(db, scenario):
     assert "Monthly page: October 2025" in text and "Demo data" not in text and "and 5 more" in text and "Land fill" in text
 
 
-def test_bulletin_api_is_state_level(db, client, scenario):
+def test_bulletin_api_is_the_state_for_seniors_and_the_area_for_district_officers(db, client, scenario):
     team, _ = scenario
     assert client.get("/bulletins/2025-10").status_code == 401
-    assert client.get("/bulletins/2025-10", headers=auth(team.district)).status_code == 403  # State-level (D-067)
+    assert client.get("/bulletins/2025-10", headers=auth(team.field)).status_code == 403
     body = client.get("/bulletins/2025-10", headers=auth(team.senior)).json()
     assert body["map_svg"].startswith("<svg") and body["counts"]["new_alerts"] == 3
+    assert body["scope"]["statewide"] and len(body["asset_points"]) == body["counts"]["watched"]
+    # A district officer's page covers their areas only (D-070): the scenario's assets are all in theirs,
+    # an incident elsewhere is not counted, and the history of State-level PDFs is not theirs.
+    elsewhere = make_asset(db, district="Elsewhere")
+    ingest(db, elsewhere, at=t(10, 9), first_changed=dt.date(2025, 9, 25), last_clear=dt.date(2025, 9, 15))
+    state = client.get("/bulletins/2025-10", headers=auth(team.senior)).json()
+    area = client.get("/bulletins/2025-10", headers=auth(team.district)).json()
+    assert state["counts"]["new_alerts"] == 4 and area["counts"]["new_alerts"] == 3
+    assert area["counts"]["watched"] == state["counts"]["watched"] - 1
+    assert not area["scope"]["statewide"] and area["scope"]["label"] == "Test District"
+    assert all(p["id"] != elsewhere.id for p in area["asset_points"])
+    area_pdf = client.get("/bulletins/2025-10/pdf", headers=auth(team.district))
+    assert area_pdf.status_code == 200 and "Test District" in "".join(p.extract_text() for p in PdfReader(io.BytesIO(area_pdf.content)).pages)
+    assert client.get("/bulletins", headers=auth(team.district)).status_code == 403
     pdf = client.get("/bulletins/2025-10/pdf", headers=auth(team.admin))
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
     assert client.get("/bulletins", headers=auth(team.senior)).json()[0]["month"] == "2025-10"

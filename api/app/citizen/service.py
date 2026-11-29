@@ -557,6 +557,7 @@ def desk_row(db: Session, r: CitizenReport) -> dict:
         "status": r.status, "closed_reason": r.closed_reason, "false_report": r.false_report, "flags": r.flags or [],
         "updates": r.wants_updates, "phone_masked": sender.mask(r.reporter_phone), "has_name": bool(r.reporter_name),
         "source_ref": r.source_ref, "created_at": r.created_at.isoformat(), "updated_at": r.updated_at.isoformat(),
+        "is_test": r.is_demo,  # made by the admin's WhatsApp simulator (D-070)
     }
 
 

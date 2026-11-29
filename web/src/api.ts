@@ -78,6 +78,7 @@ export type AlertRow = {
   mode: string;
   cohort: string;
   priority_score: number | null;
+  /** Made by the admin's WhatsApp simulator (D-070): shown to the admin, marked as a test. */
   is_demo: boolean;
   created_at: string;
   asset_id: number;

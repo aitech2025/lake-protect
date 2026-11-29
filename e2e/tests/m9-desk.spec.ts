@@ -37,12 +37,12 @@ test("the desk runs on real data with four personas and no internet", async ({ b
   await page.goto("/login");
 
   // 0. The persona accounts (D-067), and nothing marked as demo data.
-  await expect(page.locator('[data-testid^="login-"]')).toHaveCount(6);
+  await expect(page.locator('[data-testid^="login-"]')).toHaveCount(4); // one account per persona (D-072)
   await expect(page.getByTestId("demo-badge")).toHaveCount(0);
   await page.screenshot({ path: shot("m18-10-login"), fullPage: true });
 
   // 1. The district officer: the overview, the inbox, then the top incident in their districts.
-  await signIn(page, "demo.district2");
+  await signIn(page, "demo.district");
   await expect(page.getByTestId("dash-figures")).toBeVisible();
   // With no internet the overview map falls back to the local world outlines and satellite tiles.
   await expect(page.getByTestId("dashboard-map").locator("canvas")).toBeVisible();
@@ -68,7 +68,7 @@ test("the desk runs on real data with four personas and no internet", async ({ b
   await page.getByTestId("assign-note").fill("Browser check: photograph the bund.");
   await page.getByTestId("assign-submit").click();
   await expect(page.getByTestId("fieldwork-assignment")).toBeVisible();
-  await signIn(page, "demo.field2");
+  await signIn(page, "demo.field");
   await page.goto(url);
   await page.getByTestId("action-field_report").click();
   await page.getByTestId("fr-outcome-false_alarm").check();
@@ -77,7 +77,7 @@ test("the desk runs on real data with four personas and no internet", async ({ b
   await expect(page.getByTestId("field-report")).toBeVisible();
 
   // 3. The district officer recommends; the senior official approves and closes, each with a note.
-  await signIn(page, "demo.district2");
+  await signIn(page, "demo.district");
   await page.goto(url);
   await page.getByTestId("action-recommend").click();
   await page.getByTestId("rec-dismiss").check();

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, fmtDateTime } from "../api";
 import { useAuth } from "../auth";
 import { useAsync, usePageTitle } from "../components/Bits";
+import { Drawer } from "../components/Drawer";
 import { PageState, TableRegion } from "../components/PageState";
 
 type Person = {
@@ -14,15 +15,18 @@ type Person = {
 type KnownArea = { district: string; assets: number; mandals: { mandal: string; assets: number }[] };
 const OUTSIDE = ["email", "sms", "whatsapp"] as const;
 
-/** Admin only (DECISIONS.md D-059): who covers which area, how each is reached, and what was delivered. */
+/** Admin only (DECISIONS.md D-059, D-070): who covers which area, how each is reached, and what was delivered. */
 export function Officials() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const people = useAsync(() => api<Person[]>("/users"), []);
   const areas = useAsync(() => api<{ items: KnownArea[] }>("/areas"), []);
-  const log = useAsync(() => api<any>("/notifications/deliveries?limit=150"), []);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [term, setTerm] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [logRun, setLogRun] = useState(0);
   usePageTitle(t("officials.title"));
+  const channelsInfo = useAsync(() => api<any>("/notifications/deliveries?limit=1"), [logRun]);
 
   const run = async (path: string, json?: unknown) => {
     setMessage(null);
@@ -31,11 +35,15 @@ export function Officials() {
       const deliveries = Object.values(out.deliveries ?? {}).reduce((a: number, b) => a + Number(b), 0);
       if (path.endsWith("digests")) setMessage(t(out.sent ? "officials.digest_sent" : "officials.digest_already", { n: out.sent, week: out.week }));
       else setMessage(t("officials.ran", { n: deliveries }));
-      log.reload();
+      setLogRun((n) => n + 1);
     } catch (e) {
       setMessage(String((e as Error).message));
     }
   };
+  const needle = term.trim().toLowerCase();
+  const list = (people.data ?? []).filter((p) => !needle || [p.name, p.username, p.email, p.phone, ...p.areas.map((a) => `${a.mandal ?? ""} ${a.district}`)]
+    .some((v) => (v ?? "").toLowerCase().includes(needle)));
+  const open = people.data?.find((p) => p.id === openId) ?? null;
 
   return (
     <div className="page officials" data-testid="officials">
@@ -52,7 +60,7 @@ export function Officials() {
       {message && <p className="banner info" role="status" data-testid="officials-message">{message}</p>}
 
       <section className="channel-grid" aria-label={t("officials.channels")} data-testid="channels">
-        {(log.data?.channels ?? []).map((c: any) => (
+        {(channelsInfo.data?.channels ?? []).map((c: any) => (
           <div key={c.channel} className={`panel channel ${c.ready ? "ready" : "held"}`} data-testid={`channel-${c.channel}`}>
             <h2 className="title-s">{t(`inbox.channel.${c.channel}`)}</h2>
             <p className={c.ready ? "ok" : "flag"}>{c.ready ? t("officials.ready") : t("officials.held")}</p>
@@ -61,48 +69,189 @@ export function Officials() {
         ))}
       </section>
 
-      <h2 className="title-s" style={{ margin: "1.25rem 0 0.5rem" }}>{t("officials.people")}</h2>
-      <PageState loading={people.loading && !people.data} error={people.error} status={people.status} onRetry={people.reload} />
-      <div className="people">
-        {people.data?.map((p) => <PersonCard key={`${p.id}-${p.role}`} p={p} known={areas.data?.items ?? []} onSaved={people.reload} self={p.id === user?.id} />)}
+      <div className="section-head people-head">
+        <h2 className="title-s">{t("officials.people")}</h2>
+        <label className="field people-search">{t("officials.search")}
+          <input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t("officials.search_hint")} data-testid="people-search" />
+        </label>
       </div>
-
-      <h2 className="title-s" style={{ margin: "1.5rem 0 0.5rem" }}>{t("officials.log")}</h2>
-      {log.data && (
-        <p className="small muted" style={{ marginBottom: "0.5rem" }} data-testid="log-totals">
-          {log.data.totals.map((x: any) => `${t(`inbox.channel.${x.channel}`)} ${t(`inbox.status.${x.status}`)}: ${x.n}`).join(" · ")}
-        </p>
-      )}
-      <PageState loading={log.loading && !log.data} error={log.error} status={log.status} onRetry={log.reload} />
-      {log.data && (
-        <TableRegion label={t("officials.log")}>
-          <table className="grid" data-testid="delivery-log">
+      <PageState loading={people.loading && !people.data} error={people.error} status={people.status} onRetry={people.reload} />
+      {people.data && (
+        <TableRegion label={t("officials.people")}>
+          <table className="grid people-list" data-testid="people">
             <thead>
               <tr>
-                <th>{t("officials.col.when")}</th><th>{t("officials.col.to")}</th><th>{t("officials.col.what")}</th>
-                <th>{t("officials.col.channel")}</th><th>{t("officials.col.status")}</th><th>{t("officials.col.detail")}</th><th>{t("officials.col.ack")}</th>
+                <th>{t("officials.col.person")}</th><th>{t("officials.persona")}</th><th>{t("officials.areas")}</th>
+                <th>{t("officials.col.reached_by")}</th><th className="num">{t("officials.col.unacked")}</th>
               </tr>
             </thead>
             <tbody>
-              {log.data.items.map((r: any, i: number) => (
-                <tr key={`${r.id}-${r.channel ?? "app"}-${i}`}>
-                  <td>{fmtDateTime(r.created_at)}</td>
-                  <td>{r.user_name}{r.to_masked ? <div className="small muted">{r.to_masked}</div> : null}</td>
+              {list.map((p) => (
+                <tr key={p.id} className="clickable" onClick={() => setOpenId(p.id)} data-testid={`person-${p.username}`}>
                   <td>
-                    {r.alert_id ? <Link to={`/alerts/${r.alert_id}`}>{r.subject}</Link> : r.subject}
-                    <div className="small muted">{t(`inbox.kind.${r.kind}`)}</div>
+                    <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setOpenId(p.id); }} data-testid={`person-open-${p.username}`}>{p.name}</button>
+                    <div className="small muted mono">{p.username}</div>
                   </td>
-                  <td>{r.channel ? t(`inbox.channel.${r.channel}`) : t("inbox.channel.in_app")}</td>
-                  <td>{r.status ? <span className={`delivery ${r.status}`}>{t(`inbox.status.${r.status}`)}</span> : t("inbox.status.sent")}</td>
-                  <td className="small">{r.detail ?? ""}</td>
-                  <td className="small">{r.needs_ack ? (r.acknowledged_at ? fmtDateTime(r.acknowledged_at) : <b className="flag">{t("officials.not_yet")}</b>) : "–"}</td>
+                  <td>{t(`role.${p.role}`)}</td>
+                  <td className="small">
+                    {AREA_ROLES.includes(p.role)
+                      ? (p.areas.length ? p.areas.map((a) => (a.mandal ? `${a.mandal}, ${a.district}` : a.district)).join("; ") : <span className="flag">{t("officials.no_areas")}</span>)
+                      : t("officials.statewide_short")}
+                  </td>
+                  <td>
+                    <span className="channel-badges">
+                      {OUTSIDE.map((c) => {
+                        const on = p.channels.includes(c);
+                        const missing = on && ((c === "email" && !p.email) || (c !== "email" && !p.phone));
+                        return (
+                          <span key={c} className={`channel-badge ${on ? (missing ? "warn" : "on") : "off"}`} title={missing ? t("officials.channel_missing") : undefined} data-testid={`badge-${p.username}-${c}`}>
+                            <span aria-hidden="true">{on ? (missing ? "!" : "✓") : "–"}</span> {t(`inbox.channel.${c}`)}
+                            <span className="sr-only">: {on ? (missing ? t("officials.channel_missing") : t("officials.channel_on")) : t("officials.channel_off")}</span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  </td>
+                  <td className={`num${p.unacknowledged ? "" : " zero"}`}>{p.unacknowledged}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </TableRegion>
       )}
+      <Drawer
+        open={!!open}
+        onClose={() => setOpenId(null)}
+        title={open?.name}
+        subtitle={open ? <><span className="mono">{open.username}</span> · {t(`role.${open.role}`)}</> : null}
+        testId="person-drawer"
+      >
+        {open && <PersonCard key={open.id} p={open} known={areas.data?.items ?? []} onSaved={people.reload} self={open.id === user?.id} />}
+      </Drawer>
+
+      <DeliveryLog people={people.data ?? []} refresh={logRun} />
     </div>
+  );
+}
+
+// The delivery log's columns; the reader chooses which to show, and the choice is kept in this browser.
+const LOG_COLUMNS = ["when", "to", "what", "channel", "status", "detail", "ack"] as const;
+type LogColumn = (typeof LOG_COLUMNS)[number];
+const COLUMNS_KEY = "lp.delivery-log.columns";
+const STATUSES = ["queued", "sent", "delivered", "failed", "held"] as const;
+
+function savedColumns(): LogColumn[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "null");
+    if (Array.isArray(raw)) {
+      const kept = LOG_COLUMNS.filter((c) => raw.includes(c));
+      if (kept.length) return kept;
+    }
+  } catch {
+    // Storage blocked or unreadable: show every column.
+  }
+  return [...LOG_COLUMNS];
+}
+
+/** Every notification and how it went out: closed until opened, then filtered by person, channel and status. */
+function DeliveryLog({ people, refresh }: { people: Person[]; refresh: number }) {
+  const { t } = useTranslation();
+  const [opened, setOpened] = useState(false);
+  const [channel, setChannel] = useState("");
+  const [status, setStatus] = useState("");
+  const [person, setPerson] = useState("");
+  const [columns, setColumns] = useState<LogColumn[]>(savedColumns);
+  const q = new URLSearchParams({ limit: "300" });
+  if (channel) q.set("channel", channel);
+  if (status) q.set("status", status);
+  const log = useAsync(() => (opened ? api<any>(`/notifications/deliveries?${q}`) : Promise.resolve(null)), [opened, q.toString(), refresh]);
+  const who = people.find((p) => String(p.id) === person);
+  const rows = (log.data?.items ?? []).filter((r: any) => !who || r.user_id === who.id || r.user_name === who.name);
+  const show = (c: LogColumn) => columns.includes(c);
+  const toggle = (c: LogColumn) => {
+    const next = show(c) ? columns.filter((x) => x !== c) : LOG_COLUMNS.filter((x) => x === c || columns.includes(x));
+    if (next.length === 0) return;
+    setColumns(next);
+    try {
+      localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
+    } catch {
+      // The choice lasts for this page only.
+    }
+  };
+  return (
+    <details className="panel delivery-log" onToggle={(e) => setOpened((e.currentTarget as HTMLDetailsElement).open)} data-testid="delivery-log-panel">
+      <summary>
+        <span className="title-s">{t("officials.log")}</span>
+        <span className="small muted">{t("officials.log_hint")}</span>
+      </summary>
+      {opened && (
+        <div className="delivery-log-body">
+          {log.data && (
+            <p className="small muted" data-testid="log-totals">
+              {log.data.totals.map((x: any) => `${t(`inbox.channel.${x.channel}`)} ${t(`inbox.status.${x.status}`)}: ${x.n}`).join(" · ")}
+            </p>
+          )}
+          <div className="toolbar-row log-filters">
+            <label className="field">{t("officials.col.to")}
+              <select value={person} onChange={(e) => setPerson(e.target.value)} data-testid="log-person">
+                <option value="">{t("officials.everyone")}</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="field">{t("officials.col.channel")}
+              <select value={channel} onChange={(e) => setChannel(e.target.value)} data-testid="log-channel">
+                <option value="">{t("group.all")}</option>
+                {OUTSIDE.map((c) => <option key={c} value={c}>{t(`inbox.channel.${c}`)}</option>)}
+              </select>
+            </label>
+            <label className="field">{t("officials.col.status")}
+              <select value={status} onChange={(e) => setStatus(e.target.value)} data-testid="log-status">
+                <option value="">{t("group.all")}</option>
+                {STATUSES.map((s) => <option key={s} value={s}>{t(`inbox.status.${s}`, { defaultValue: s })}</option>)}
+              </select>
+            </label>
+            <details className="column-chooser">
+              <summary className="btn secondary sm" data-testid="log-columns">{t("officials.columns")}</summary>
+              <fieldset>
+                <legend className="sr-only">{t("officials.columns")}</legend>
+                {LOG_COLUMNS.map((c) => (
+                  <label key={c}><input type="checkbox" checked={show(c)} onChange={() => toggle(c)} data-testid={`log-col-${c}`} /> {t(`officials.col.${c}`)}</label>
+                ))}
+              </fieldset>
+            </details>
+          </div>
+          <PageState loading={log.loading && !log.data} error={log.error} status={log.status} onRetry={log.reload} />
+          {log.data && rows.length === 0 && <p className="muted">{t("officials.log_empty")}</p>}
+          {rows.length > 0 && (
+            <TableRegion label={t("officials.log")}>
+              <table className="grid" data-testid="delivery-log">
+                <thead>
+                  <tr>{LOG_COLUMNS.filter(show).map((c) => <th key={c}>{t(`officials.col.${c}`)}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {rows.map((r: any, i: number) => (
+                    <tr key={`${r.id}-${r.channel ?? "app"}-${i}`}>
+                      {show("when") && <td>{fmtDateTime(r.created_at)}</td>}
+                      {show("to") && <td>{r.user_name}{r.to_masked ? <div className="small muted">{r.to_masked}</div> : null}</td>}
+                      {show("what") && (
+                        <td>
+                          {r.alert_id ? <Link to={`/alerts/${r.alert_id}`}>{r.subject}</Link> : r.subject}
+                          <div className="small muted">{t(`inbox.kind.${r.kind}`)}</div>
+                        </td>
+                      )}
+                      {show("channel") && <td>{r.channel ? t(`inbox.channel.${r.channel}`) : t("inbox.channel.in_app")}</td>}
+                      {show("status") && <td>{r.status ? <span className={`delivery ${r.status}`}>{t(`inbox.status.${r.status}`)}</span> : t("inbox.status.sent")}</td>}
+                      {show("detail") && <td className="small">{r.detail ?? ""}</td>}
+                      {show("ack") && <td className="small">{r.needs_ack ? (r.acknowledged_at ? fmtDateTime(r.acknowledged_at) : <b className="flag">{t("officials.not_yet")}</b>) : "–"}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableRegion>
+          )}
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -145,12 +294,9 @@ function PersonCard({ p, known, onSaved, self }: { p: Person; known: KnownArea[]
   };
 
   return (
-    <div className="panel person" data-testid={`person-${p.username}`}>
+    <div className="person" data-testid={`person-edit-${p.username}`}>
       <div className="person-head">
-        <div>
-          <h3>{p.name}</h3>
-          <span className="small muted">{p.language === "te" ? "తెలుగు" : "English"} · <span className="mono">{p.username}</span></span>
-        </div>
+        <span className="small muted">{t("officials.language")}: {p.language === "te" ? "తెలుగు" : "English"}</span>
         {p.unacknowledged > 0 && <span className="pill review">{t("officials.unacked", { n: p.unacknowledged })}</span>}
       </div>
       <div className="person-grid">

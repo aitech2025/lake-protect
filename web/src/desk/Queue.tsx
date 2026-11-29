@@ -35,21 +35,35 @@ export function Queue() {
   const [filter, setFilter] = useState<Filter>(linked.length ? "all" : "active");
   const [change, setChange] = useState("");
   const [cohort, setCohort] = useState("");
-  const [landTab, setLandTab] = useState<"all" | "lakes" | "lands">("all");
+  // The kind of land is in the address (?land=lakes|lands), so a tab can be refreshed or shared.
+  const landParam = params.get("land");
+  const landTab: "all" | "lakes" | "lands" = landParam === "lakes" || landParam === "lands" ? landParam : "all";
+  const setLandTab = (k: "all" | "lakes" | "lands") =>
+    setParams((prev) => {
+      const q = new URLSearchParams(prev);
+      if (k === "all") q.delete("land");
+      else q.set("land", k);
+      return q;
+    }, { replace: true });
   const areas = useAsync(() => api<{ features: any[] }>("/assets"), []);
   const { data, error, status, reload } = useAsync(() => api<{ items: AlertRow[] }>(`/alerts${linkedQuery.replace(/^&/, "?")}`), [linkedQuery]);
   usePageTitle(title);
 
-  // The API applies the area; the page narrows by the rest.
-  const items = useMemo(() => {
+  // The API applies the area; the page narrows by the rest. The tab counts follow every filter but the tab.
+  const narrowedRows = useMemo(() => {
     let rows = data?.items ?? [];
-    rows = rows.filter((r) => landTab === "all" || (landTab === "lakes" ? r.asset_type === "lake" : r.asset_type !== "lake"));
     if (filter === "active") rows = rows.filter((r) => r.state !== "CLOSED");
     else if (filter !== "all") rows = rows.filter((r) => r.state === filter);
     if (change) rows = rows.filter((r) => (change === "building" ? ["building", "small_structure"].includes(r.change_type) : r.change_type === change));
     if (cohort) rows = rows.filter((r) => r.cohort === cohort);
     return rows;
-  }, [data, filter, change, cohort, landTab]);
+  }, [data, filter, change, cohort]);
+  const isLake = (r: AlertRow) => r.asset_type === "lake";
+  const landCounts = { all: narrowedRows.length, lakes: narrowedRows.filter(isLake).length, lands: narrowedRows.filter((r) => !isLake(r)).length };
+  const items = useMemo(
+    () => narrowedRows.filter((r) => landTab === "all" || (landTab === "lakes" ? isLake(r) : !isLake(r))),
+    [narrowedRows, landTab],
+  );
 
   // The areas offered: those of the locations this person can see, of the chosen kind of land.
   const places: Placed[] = useMemo(
@@ -102,6 +116,15 @@ export function Queue() {
           <button className="btn quiet" onClick={clearRules} data-testid="linked-clear">{t("queue.linked_clear")}</button>
         </p>
       )}
+      {/* The kind of land is the page's top level; every filter below works inside it. */}
+      <Segmented
+        mode="tabs"
+        label={t("queue.land_group")}
+        className="page-tabs"
+        value={landTab}
+        onChange={setLandTab}
+        options={(["all", "lakes", "lands"] as const).map((k) => ({ value: k, testId: `land-tab-${k}`, label: t(k === "all" ? "queue.all_land" : `assets.tab.${k}`), count: data ? landCounts[k] : null }))}
+      />
       {!field && <ScreeningSummary />}
       <div className="toolbar" role="search" aria-label={t("queue.filters")}>
         <div className="toolbar-row">
@@ -110,13 +133,6 @@ export function Queue() {
             value={filter}
             onChange={setFilter}
             options={FILTERS.map((f) => ({ value: f, testId: `group-${f}`, label: f === "active" ? t("group.active") : f === "all" ? t("group.all") : t(`state.${f}`) }))}
-          />
-          <Segmented
-            label={t("queue.land_group")}
-            className="incident-tabs"
-            value={landTab}
-            onChange={setLandTab}
-            options={(["all", "lakes", "lands"] as const).map((k) => ({ value: k, label: t(k === "all" ? "group.all" : `assets.tab.${k}`) }))}
           />
         </div>
         <div className="toolbar-row">
@@ -152,6 +168,7 @@ export function Queue() {
                   <StatePill state={r.state} />
                   <b className="change-type">{t(`change.${r.change_type}`)}</b>
                   {r.origin === "citizen" && <span className="pill field" data-testid="origin-citizen">{t("queue.citizen")}</span>}
+                  {r.is_demo && <span className="pill review" data-testid="whatsapp-test-badge">{t("whatsapp_test.badge")}</span>}
                   {r.field_officer && r.state === "FIELD_VISIT" && <span>{t("case.assigned_to", { name: r.field_officer })}</span>}
                   <span>{t("queue.acres", { acres: r.area_acres })}</span>
                   {zone(r) && <span>{zone(r)}</span>}

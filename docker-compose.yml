@@ -8,7 +8,7 @@ x-api-env: &api-env
   LP_TEST_DATABASE_URL: postgresql+psycopg://${LP_DB_USER}:${LP_DB_PASSWORD}@db:5432/${LP_DB_NAME}_test
   LP_JWT_SECRET: ${LP_JWT_SECRET:?set in .env}
   LP_PIPELINE_TOKEN: ${LP_PIPELINE_TOKEN:-}
-  LP_ENABLE_WHATSAPP_SIMULATOR: ${LP_ENABLE_WHATSAPP_SIMULATOR:-false}
+  LP_ENABLE_WHATSAPP_SIMULATOR: ${LP_ENABLE_WHATSAPP_SIMULATOR:-true}
   LP_STORAGE_DIR: /var/lp/storage
   LP_ARCHIVE_DIR: /var/lp/archive
   LP_DATA_DIR: /srv/data
@@ -24,6 +24,9 @@ x-api-env: &api-env
   LP_WHATSAPP_TOKEN: ${LP_WHATSAPP_TOKEN:-}
   LP_WHATSAPP_APP_SECRET: ${LP_WHATSAPP_APP_SECRET:-}
   LP_WHATSAPP_VERIFY_TOKEN: ${LP_WHATSAPP_VERIFY_TOKEN:-}
+  # Ask GeoGuard (D-071): off until a key is set. Questions and the matching records' metadata go to Anthropic.
+  LP_ANTHROPIC_API_KEY: ${LP_ANTHROPIC_API_KEY:-}
+  LP_COPILOT_MODEL: ${LP_COPILOT_MODEL:-claude-opus-5-5}
 
 services:
   db:

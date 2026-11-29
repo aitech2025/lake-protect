@@ -15,7 +15,8 @@ from app.security import require_roles
 from app.storage import store
 
 router = APIRouter(prefix="/bulletins", tags=["bulletins"])
-READERS = (Role.admin, Role.senior_official)
+# The State's page for the admin and senior officials; a district officer's page covers their areas (D-070).
+READERS = (Role.admin, Role.senior_official, Role.district_officer)
 
 
 def _check(month: str) -> None:
@@ -26,9 +27,10 @@ def _check(month: str) -> None:
 @router.get("/{month}")
 def get_bulletin(month: str, user: User = Depends(require_roles(*READERS)), db: Session = Depends(get_db)) -> dict:
     _check(month)
-    out = stats.bulletin(db, month)
-    out["map_svg"] = render.map_svg(db, out)
-    chain.record(db, actor_id=user.id, action="view.bulletin", entity="bulletin", entity_id=month)
+    out = stats.bulletin(db, month, user=user)
+    out["map_svg"] = render.map_svg(db, out, user=user)
+    out["asset_points"] = stats.asset_points(db, user)
+    chain.record(db, actor_id=user.id, action="view.bulletin", entity="bulletin", entity_id=month, details={"scope": out["scope"]["label"]})
     db.commit()
     return out
 
@@ -37,19 +39,20 @@ def get_bulletin(month: str, user: User = Depends(require_roles(*READERS)), db: 
 def get_bulletin_pdf(month: str, user: User = Depends(require_roles(*READERS)), db: Session = Depends(get_db)) -> Response:
     """Builds the one-page PDF from the current records and keeps a copy with its figures."""
     _check(month)
-    out = stats.bulletin(db, month)
-    pdf = render.render_pdf(out, render.map_svg(db, out))
+    out = stats.bulletin(db, month, user=user)
+    pdf = render.render_pdf(out, render.map_svg(db, out, user=user))
     now = utcnow()
     key = store.put_object(f"bulletins/{month}/{now.strftime('%Y%m%dT%H%M%S')}.pdf", pdf)
     row = Bulletin(month=month, stats={k: v for k, v in out.items() if k != "new_alert_points"}, pdf_path=key, generated_at=now)
     db.add(row)
     db.flush()
-    chain.record(db, actor_id=user.id, action="export.bulletin_pdf", entity="bulletin", entity_id=month, details={"bulletin_id": row.id})
+    chain.record(db, actor_id=user.id, action="export.bulletin_pdf", entity="bulletin", entity_id=month,
+                 details={"bulletin_id": row.id, "scope": out["scope"]["label"]})
     db.commit()
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="geoguard-{month}.pdf"'})
 
 
 @router.get("")
-def list_bulletins(user: User = Depends(require_roles(*READERS)), db: Session = Depends(get_db)) -> list[dict]:
+def list_bulletins(user: User = Depends(require_roles(Role.admin, Role.senior_official)), db: Session = Depends(get_db)) -> list[dict]:
     rows = db.scalars(select(Bulletin).order_by(Bulletin.generated_at.desc()).limit(24))
     return [{"id": b.id, "month": b.month, "generated_at": b.generated_at.isoformat(), "counts": b.stats.get("counts")} for b in rows]

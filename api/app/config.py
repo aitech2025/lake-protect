@@ -13,8 +13,12 @@ class Settings(BaseSettings):
     jwt_ttl_minutes: int = 720
     # Shared secret the pipeline sends to POST /candidates. Ingest is off when unset.
     pipeline_token: str | None = None
-    # Local WhatsApp conversation simulator. Off by default; simulated records are flagged is_demo.
-    enable_whatsapp_simulator: bool = False
+    # The admin's WhatsApp conversation simulator (D-070): on by default. Its reports and incidents are
+    # flagged is_demo: the admin sees them marked as tests; they notify nobody and stay out of every total.
+    enable_whatsapp_simulator: bool = True
+    # Ask GeoGuard, the read-only copilot (D-071). Off until a key is given (or ANTHROPIC_API_KEY is set).
+    anthropic_api_key: str | None = None
+    copilot_model: str = "claude-opus-5-5"
     storage_dir: Path = Path("/var/lp/storage")
     archive_dir: Path = Path("/var/lp/archive")
     data_dir: Path = Path("/srv/data")

@@ -587,6 +587,94 @@ mandal dropdowns work everywhere in the app.
   - **Officials:** area assignment stays district and mandal, as notifications are routed by those
     (D-059).
 
+### D-070: Page structure, records with documents, the monthly page by area, and the simulator (owner, 28 Nov 2026)
+The owner asked for these changes to the desk.
+- **Incidents.** All / Lakes / Government land are the page's top tabs, kept in the address
+  (`?land=`). The state filter and the other filters sit below them.
+- **Locations.** Four top sections: All, Lakes and water bodies, Lands, Citizen reported
+  (`?group=`).
+  - **Lands:** holds government land, endowment land and forest land (`?kind=`). A planned kind
+    shows its custodians and what it still needs instead of an empty list.
+  - **Citizen reported:** shows the reports, or the places made from them.
+- **Registry.** District, mandal and village filters on registered assets and reported places. The
+  filtering is done on the server: a registered asset takes its area from the location it is
+  bridged to (migration 0017).
+- **Records.** Each register (permits, court cases, authorised works) has a View tab (the default)
+  and, for the admin, an Upload tab. Location documents keep their own tab.
+  - **Adding one record:** with its document (PDF, PNG or JPEG, the D-057 checks). The footprint is
+    the chosen location's outline, or WKT. CSV import stays.
+  - **Deleting:** admin only, with a reason of at least 5 characters. The record is marked removed
+    (who, when, why) and stays in the database. From then on legal checks and the legal records
+    attached to citizen incidents no longer use it; decisions already made stay as they were.
+  - **Database guard (migration 0020):** refuses a real DELETE, an undone removal, and a replaced
+    document.
+  - **Audit:** additions, imports, removals and downloads (`records.added`, `records.imported`,
+    `records.removed`, `export.record_document`).
+- **Monthly page.** District officers now have it too, for their own areas (this changes D-067's
+  "State-level"). The figures, the map, the waiting list and the PDF follow the reader's scope with
+  the same rules as every list (app.access). The PDF names the scope. The list of stored PDFs stays
+  State-level.
+  - **On screen:** the world map of the Overview (D-068).
+  - **Print this page:** prints the screen, map included.
+  - **Download PDF:** the stored official copy, with its own drawn map.
+- **Officials.** People are a list showing which of Email, SMS and WhatsApp are on (with a warning
+  when one is on but has no address or number). Clicking a person opens their details to edit.
+  - **Delivery log:** closed until opened, then filtered by person, channel and status.
+  - **Columns:** the reader chooses which columns to show; each browser remembers the choice.
+- **Citizen operations** becomes **Citizen channel health**, with a plain explanation. It answers
+  three questions: can citizens reach us (web form, staff entry, WhatsApp), are they hearing back
+  (SMS and WhatsApp updates, retries), and are their places being looked at (the satellite looks
+  waiting).
+- **WhatsApp simulator.** On by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, now `true` in `.env` and
+  the compose default), in Administration.
+  - **What it creates:** a citizen-reported incident through the real conversation handler. The
+    admin sees it in Incidents and Citizen reports, marked "WhatsApp test".
+  - **What stays the same:** it is still `is_demo`, so no official is notified, nobody but the
+    admin sees it, and the Overview and monthly totals leave it out. This narrows the earlier
+    "out of live lists" rule to "out of everyone else's lists".
+
+### D-071: Ask GeoGuard, a read-only copilot (owner, 28 Nov 2026)
+The owner asked for a chatbot that answers questions in plain language about assets and documents
+using an AI model. Built as `/ask` (all personas) with the Claude API (`claude-opus-5-5`):
+- **Three fixed steps, not an open-ended agent.**
+  1. Claude turns the question into a structured search (area, name, kinds of record, incident
+     states, change types, time window). It sees the area names the official may use, never a
+     record.
+  2. The API runs that search with the official's own access rules: a district officer's areas
+     only, and records are State-level.
+  3. Claude answers from those results alone, linking each record it names.
+- **What reaches Anthropic.** The question, earlier turns, area names, and the matching records'
+  metadata: names, areas, boundary status, incident states, document titles and references. Never
+  a citizen's name or number, an owner or claimant, or file contents.
+- **Rules in the prompt.** No legal finding, no naming of who is responsible, no recommended action
+  against anyone, and estimated boundaries are said to be estimates (CONTEXT.md section 6.8).
+- **Audit.** Every question is logged with the search it became and the number of records it
+  returned (`copilot.asked`, `copilot.failed`).
+- **Set-up.** Off until `LP_ANTHROPIC_API_KEY` is set; the page says so. It needs internet, as the
+  screener does.
+- **Refusals.** Server-side refusal fallback (`fallbacks: "default"`) is on.
+
+### D-072: One sign-in account per persona (owner, 28 Nov 2026)
+The owner asked that the sign-in page show only the admin, the senior official, the district officer
+and the field officer, one account each, each with its own permissions (D-067).
+- **The accounts.** `demo.admin`, `demo.senior`, `demo.district` and `demo.field`.
+  - **Areas:** the district and field officers cover Hyderabad, Medchal–Malkajgiri, Ranga Reddy and
+    Sangareddy, the four districts that hold the watched lakes. Every lake therefore has an officer
+    of each kind, and incidents route as before. The admin can narrow their areas on the Officials
+    page.
+  - **Replaced:** `demo.district1`, `demo.district2`, `demo.field1` and `demo.field2` (D-067).
+- **`data/accounts.yml` is the whole list.** `python -m app.seed.accounts`, also run by the reset:
+  - creates any missing account;
+  - gives a listed account its file role and switches it back on;
+  - switches off every other role account.
+- **Nothing is deleted.** A switched-off account keeps its history: the audit log and incidents
+  refer to it. It can no longer sign in, use an old token, or be notified.
+  - **Open field visits:** an account with one stays on until the visit is reassigned.
+  - **Audit:** each step is logged (`user.created`, `user.role_changed`, `user.retired`).
+- **Live database.** The live database still held nine accounts from earlier persona sets: seven
+  senior officials, including `demo.analyst`, `demo.reviewer`, `demo.nodal`, `demo.legal` and
+  `demo.auditor`, and no district or field officer. The load put it right.
+
 ## Errors and gaps found in CONTEXT.md
 
 ### E-001: `boundaries` is append-only but has `valid_to` (section 7, invariant 12)

@@ -81,7 +81,7 @@ def matched_work(db: Session, candidate: Candidate) -> int | None:
         text(
             """
             SELECT w.id FROM authorised_works w, candidates c
-            WHERE c.id = :c AND ST_Relate(w.geom, c.geom, :pat)
+            WHERE c.id = :c AND w.removed_at IS NULL AND ST_Relate(w.geom, c.geom, :pat)
               AND w.starts_on <= c.first_changed_at
               AND (w.ends_on IS NULL OR w.ends_on >= coalesce(c.last_clear_at, c.first_changed_at))
             ORDER BY w.id LIMIT 1
@@ -96,7 +96,7 @@ def matched_permit(db: Session, candidate: Candidate) -> int | None:
         text(
             """
             SELECT p.id FROM permits p, candidates c
-            WHERE c.id = :c AND ST_Relate(p.geom, c.geom, :pat)
+            WHERE c.id = :c AND p.removed_at IS NULL AND ST_Relate(p.geom, c.geom, :pat)
               AND p.valid_from <= c.first_changed_at
               AND (p.valid_to IS NULL OR p.valid_to >= c.first_changed_at)
             ORDER BY p.id LIMIT 1
@@ -113,7 +113,7 @@ def live_court_case(db: Session, candidate_id: int) -> int | None:
             """
             SELECT k.id FROM court_cases k, candidates c, assets a
             WHERE c.id = :c AND a.id = c.asset_id
-              AND k.status = ANY(:live)
+              AND k.status = ANY(:live) AND k.removed_at IS NULL
               AND ((k.geom IS NOT NULL AND ST_Intersects(k.geom, c.geom))
                    OR (k.asset_id = a.id AND k.geom IS NULL)
                    OR (cardinality(k.survey_numbers) > 0 AND k.survey_numbers && a.survey_numbers))

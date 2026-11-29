@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Activity, CalendarRange, ChevronDown, ClipboardList, Database, FolderOpen, Inbox, Landmark, Languages, LayoutGrid, LogOut,
   Map as MapIcon, MapPin, Menu, MessageSquareText, MessagesSquare, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Satellite,
-  ScanSearch, ShieldCheck, Sun, Users,
+  ScanSearch, ShieldCheck, Sparkles, Sun, Users,
 } from "lucide-react";
 import { api, fmtDate } from "../api";
 import { homeFor, isAdmin, useAuth } from "../auth";
@@ -23,12 +23,13 @@ const NAV: { to: string; key: string; roles: string[]; icon: Icon }[] = [
   { to: "/dashboard", key: "nav.dashboard", roles: AREA, icon: LayoutGrid },
   { to: "/map", key: "nav.map", roles: ALL, icon: MapIcon },
   { to: "/inbox", key: "nav.inbox", roles: ALL, icon: Inbox },
+  { to: "/ask", key: "nav.ask", roles: ALL, icon: Sparkles },
   { to: "/alerts", key: "nav.queue", roles: ALL, icon: ScanSearch },
   { to: "/reports", key: "nav.reports", roles: AREA, icon: MessageSquareText },
   { to: "/assets", key: "nav.assets", roles: AREA, icon: MapPin },
   { to: "/registry", key: "nav.registry", roles: STATE, icon: Landmark },
   { to: "/records", key: "nav.records", roles: STATE, icon: FolderOpen },
-  { to: "/monthly", key: "nav.monthly", roles: STATE, icon: CalendarRange },
+  { to: "/monthly", key: "nav.monthly", roles: AREA, icon: CalendarRange },
   { to: "/sources", key: "nav.sources", roles: STATE, icon: Database },
   { to: "/satellites", key: "nav.satellites", roles: STATE, icon: Satellite },
   { to: "/audit", key: "nav.audit", roles: STATE, icon: ShieldCheck },
@@ -38,8 +39,8 @@ const NAV: { to: string; key: string; roles: string[]; icon: Icon }[] = [
   { to: "/citizen-operations", key: "nav.citizen_ops", roles: ["admin"], icon: ClipboardList },
 ];
 const GROUPS = [
-  { key: "nav.group.workspace", items: ["/alerts", "/dashboard", "/map", "/inbox"], fieldOnly: true },
-  { key: "nav.group.workspace", items: ["/dashboard", "/map", "/inbox"] },
+  { key: "nav.group.workspace", items: ["/alerts", "/dashboard", "/map", "/inbox", "/ask"], fieldOnly: true },
+  { key: "nav.group.workspace", items: ["/dashboard", "/map", "/inbox", "/ask"] },
   { key: "nav.group.investigations", items: ["/alerts", "/reports"] },
   { key: "nav.group.registry", items: ["/assets", "/registry", "/records", "/monthly"] },
   { key: "nav.group.data", items: ["/sources", "/satellites", "/audit", "/system"] },

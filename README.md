@@ -37,9 +37,10 @@ Four personas (DECISIONS.md D-067): the **admin** maintains the application and 
 incident; the **senior official** sees the State, approves recommendations and closes incidents; the
 **district officer** sees their districts, sends field officers and recommends a decision; the
 **field officer** sees the incidents assigned to them and reports from the place. The persona
-accounts are `demo.admin`, `demo.senior`, `demo.district1` (Telugu; Hyderabad, Ranga Reddy),
-`demo.district2` (Medchal–Malkajgiri, Sangareddy), `demo.field1` (Telugu; Hyderabad, Ranga Reddy) and
-`demo.field2` (Medchal–Malkajgiri, Sangareddy), listed in `data/accounts.yml`; they sign in with one click. How the weekly record, incidents and
+accounts are one per persona (D-072): `demo.admin`, `demo.senior`, `demo.district` and `demo.field`, the
+last two covering Hyderabad, Medchal–Malkajgiri, Ranga Reddy and Sangareddy. `data/accounts.yml` is the
+whole list: `docker compose exec api python -m app.seed.accounts` switches off any other role account
+(it is kept, with its history). They sign in with one click. How the weekly record, incidents and
 legal documents work: [docs/weekly-processing.md](docs/weekly-processing.md).
 
 The desk opens on the **Overview**, which drills down from State to district, mandal, village and
@@ -90,6 +91,12 @@ internet: tiles, image pairs, fonts and the app are all local. Satellite reviews
 The Map page and the Overview show an online street map on a globe when there is internet, and fall
 back to local outlines and the Sentinel-2 tiles when there is not (D-068). To keep them fully local,
 build the web image with `$env:LP_BASEMAP_STYLE="offline"; docker compose build web`.
+
+**Ask GeoGuard** (`/ask`, D-071) answers questions about locations, incidents, documents and records
+with the Claude API. It is off until a key is set: add `LP_ANTHROPIC_API_KEY=<key>` to `.env`, then
+`docker compose build api; docker compose up -d api`. It needs internet, and it sends the question and
+the matching records' details (never people's details or file contents) to Anthropic. The admin's
+**WhatsApp test** page is on by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, D-070).
 
 ## Real data: the screen from space
 

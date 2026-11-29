@@ -28,6 +28,7 @@
 </head>
 <body>
 <h1>Monthly page: {{ label }}</h1>
+<p class="sub"><b>{% if scope.statewide %}Telangana{% else %}Areas: {{ scope.label }}{% endif %}</b></p>
 <p class="sub">{% if complete_month %}Whole month.{% else %}Month to date, as of {{ as_of[:10] }}.{% endif %} Compared with {{ last_label }}.</p>
 
 <div class="counts">

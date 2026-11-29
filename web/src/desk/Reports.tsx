@@ -17,6 +17,7 @@ type Row = {
   mandal: string | null; zone: string | null; alert_id: number | null; alert_code: string | null; alert_state: string | null; duplicate_of: number | null;
   duplicate_of_ref: string | null; duplicates: number; status: string; closed_reason: string | null; false_report: boolean; flags: string[];
   updates: boolean; phone_masked: string | null; has_name: boolean; source_ref: string | null; created_at: string;
+  is_test?: boolean; // made by the WhatsApp simulator (D-070)
 };
 const STATUS_COLOUR: Record<string, string> = { RECEIVED: "#9a6508", CHECKING: "#11686e", CLOSED: "#64748b" };
 
@@ -77,7 +78,7 @@ export function Reports() {
                 {items.length === 0 && <tr><td colSpan={5} className="muted">{t("reports.empty")}</td></tr>}
                 {items.map((r) => (
                   <tr key={r.id} data-testid={`report-row-${r.ref}`}>
-                    <td><Link to={`/reports/${r.id}`}><code>{r.ref}</code></Link><div className="small muted">{t(`reports.channel.${r.channel}`)}</div></td>
+                    <td><Link to={`/reports/${r.id}`}><code>{r.ref}</code></Link>{r.is_test && <span className="pill review" data-testid="whatsapp-test-badge">{t("whatsapp_test.badge")}</span>}<div className="small muted">{t(`reports.channel.${r.channel}`)}</div></td>
                     <td>{fmtDateTime(r.created_at, lang)}</td>
                     <td>{t(`reports.what.${r.what}`)}{r.photos > 0 && <span className="small muted photo-count" title={t("reports.photo_count", { count: r.photos })}><Camera size={14} aria-hidden="true" />{r.photos}<span className="sr-only"> {t("reports.photo_count", { count: r.photos })}</span></span>}</td>
                     <td>{placeLabel(r, t, lang)}{r.alert_code && <div className="small"><Link to={`/alerts/${r.alert_id}`}>{r.alert_code}</Link></div>}

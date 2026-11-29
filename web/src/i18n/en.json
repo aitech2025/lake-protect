@@ -38,11 +38,12 @@
     },
     "registry": "Registry",
     "system": "System status",
-    "citizen_ops": "Citizen operations",
+    "citizen_ops": "Citizen channels",
     "account": "Account menu for {{name}}",
     "breadcrumb": "Current page",
     "switch_language": "Switch language",
-    "field_visits": "My field visits"
+    "field_visits": "My field visits",
+    "ask": "Ask GeoGuard"
   },
   "login": {
     "title": "Sign in with a demo account",
@@ -231,7 +232,8 @@
     "filters": "Filter incidents",
     "clear_filters": "Clear filters",
     "field_lede": "{{count}} incidents assigned to you, the open visits first.",
-    "field_empty": "No field visit is assigned to you. A district officer assigns them."
+    "field_empty": "No field visit is assigned to you. A district officer assigns them.",
+    "all_land": "All"
   },
   "detail": {
     "back": "All incidents",
@@ -413,11 +415,55 @@
       "case": "Case",
       "court": "Court",
       "status": "Status",
-      "hearing": "Next hearing"
+      "hearing": "Next hearing",
+      "document": "Document",
+      "added": "Added"
     },
     "asset_documents": "Documents by asset",
     "asset_documents_help": "Select a location to review its attached legal and boundary records.",
-    "choose_asset": "Choose an asset"
+    "choose_asset": "Choose an asset",
+    "lede": "Permits, authorised works and court cases that the legal check reads, and the documents held on each location.",
+    "sections": "Kinds of record",
+    "view_or_upload": "View or upload",
+    "view": "View",
+    "upload": "Upload",
+    "about": {
+      "permits": "A change inside a permit's footprint, during its dates, is marked as permitted work, not as an encroachment.",
+      "works": "Government works (desilting, bunds, restoration) inside their footprint and dates are marked as authorised.",
+      "court-cases": "A live court case on a place puts its incidents on legal hold: officials note it before any decision."
+    },
+    "show_removed": "Show removed records",
+    "removed_done": "The record is removed. It stays in the audit log and no longer counts in legal checks.",
+    "empty_admin": "Add one under Upload, or import a CSV file.",
+    "actions": "Actions",
+    "imported_before": "Imported earlier",
+    "removed_by": "Removed by {{name}} on {{date}}: {{reason}}",
+    "delete": "Delete",
+    "delete_warn": "Deleting removes the record from legal checks from now on. Decisions already made with it stay as they were. The record and your reason stay in the audit log.",
+    "delete_reason": "Why is it being deleted? (at least 5 characters)",
+    "added": "The record is added and in the audit log.",
+    "see_list": "See the list",
+    "add_one": "Add a {{kind}}",
+    "one": {
+      "permits": "permit",
+      "works": "authorised work",
+      "court-cases": "court case"
+    },
+    "add_one_help": "Fields marked * are needed. The document is kept with the record and every download is logged.",
+    "location": "Location it covers",
+    "location_help": "Its current outline becomes the record's footprint. To give another footprint, paste it as WKT below.",
+    "location_help_court": "Optional: a court case can name a location, survey numbers or a footprint.",
+    "survey_numbers": "Survey numbers",
+    "wkt_toggle": "Give the footprint as WKT instead",
+    "wkt": "Footprint (WKT)",
+    "wkt_help": "A Polygon or MultiPolygon in longitude and latitude (EPSG:4326).",
+    "document": "Document",
+    "document_help": "PDF, PNG or JPEG, up to 25 MB.",
+    "add": "Add the record",
+    "need_place": "Choose a location or give a footprint.",
+    "need_place_court": "Choose a location, survey numbers or a footprint.",
+    "import_title": "Import many from a CSV file",
+    "import_help": "One row per record, with these columns:"
   },
   "audit": {
     "title": "Audit",
@@ -529,7 +575,7 @@
     "list": "Waiting over {{days}} days for a decision",
     "days_late": "{{n}} days late",
     "none": "Nothing has waited over {{days}} days.",
-    "print": "Print one page",
+    "print": "Download PDF",
     "source": "Every figure comes from the system's records with no hand edits.",
     "reviewed": "reviewed by officials",
     "confirmed": "confirmed as real changes",
@@ -542,7 +588,10 @@
     "legend_land": "Government land",
     "legend_new": "New incident this month",
     "legend_waiting": "Waiting over {{days}} days for a decision",
-    "choose": "Month"
+    "choose": "Month",
+    "print_page": "Print this page",
+    "scope_state": "Telangana",
+    "scope_areas": "Your areas: {{areas}}"
   },
   "officer": {
     "title": "Officer record",
@@ -933,12 +982,26 @@
       "channel": "Channel",
       "status": "Status",
       "detail": "Detail",
-      "ack": "Acknowledged"
+      "ack": "Acknowledged",
+      "person": "Person",
+      "reached_by": "Reached by",
+      "unacked": "Not acknowledged"
     },
     "digest_already": "Digest for {{week}}: already sent to everyone.",
     "persona": "Persona",
     "persona_self": "You cannot change your own persona.",
-    "statewide": "Sees the whole State: no areas to set."
+    "statewide": "Sees the whole State: no areas to set.",
+    "search": "Find a person",
+    "search_hint": "Name, user name, phone or area",
+    "statewide_short": "Whole State",
+    "channel_missing": "Switched on, but no address or number is recorded",
+    "channel_on": "on",
+    "channel_off": "off",
+    "language": "Language",
+    "log_hint": "Every notification and how it went out. Open to see it.",
+    "everyone": "Everyone",
+    "columns": "Columns",
+    "log_empty": "Nothing matches these filters."
   },
   "locations": {
     "count": "{{n}} watched",
@@ -1003,7 +1066,20 @@
     "stopped": "Watching stopped",
     "not_watched": "Not watched",
     "from_reports": "Made from citizens' reports; not watched",
-    "back_all": "Back to all locations"
+    "back_all": "Back to all locations",
+    "group": {
+      "all": "All",
+      "lakes": "Lakes and water bodies",
+      "lands": "Lands",
+      "citizen": "Citizen reported"
+    },
+    "land_kinds": "Kinds of land",
+    "all_land": "All land",
+    "citizen_views": "Citizen reported",
+    "citizen_reports": "Reports",
+    "citizen_places": "Places made from reports",
+    "planned_lede": "GeoGuard does not watch this kind of land yet. It joins the weekly screen once each item below is done.",
+    "none_here": "No locations here."
   },
   "citizen": {
     "tagline": "Weekly satellite watch over Telangana's lakes and government land",
@@ -1361,7 +1437,7 @@
     "sender": "Fake sender ID",
     "sender_help": "The simulator only accepts fake IDs beginning with 1555.",
     "test_only": "Test records only.",
-    "isolation": "They are marked as test data, kept out of the live incident lists, and do not notify officials.",
+    "isolation": "The admin sees its reports and incidents in Citizen reports and Incidents, marked as a WhatsApp test. They notify no official and stay out of the Overview and monthly totals.",
     "conversation": "WhatsApp test conversation",
     "simulated_chat": "Local simulation",
     "restart": "Restart chat",
@@ -1396,11 +1472,12 @@
     "telugu": "2: Telugu",
     "skip": "Skip",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "badge": "WhatsApp test"
   },
   "citizen_ops": {
-    "title": "Citizen operations",
-    "lede": "Health and retry queues for citizen satellite reviews and update channels.",
+    "title": "Citizen channel health",
+    "lede": "Whether citizens can report, hear back, and get their places looked at.",
     "admin_only": "This operations view is available to the admin only.",
     "refresh": "Refresh",
     "health": "Citizen workflow health",
@@ -1413,19 +1490,45 @@
     "configured": "Configured",
     "disabled": "Disabled / not configured",
     "review_queue": "Satellite review queue",
-    "no_pending_reviews": "No real citizen satellite reviews are waiting.",
+    "no_pending_reviews": "No satellite looks are waiting.",
     "review": "Review",
     "attempts": "Attempt {{n}} of {{max}}",
     "look_date": "Requested look: {{date}}",
     "open_incident": "Open incident",
     "outbound_queue": "Citizen outbound message queue",
-    "no_outbound": "No real outbound messages recorded.",
+    "no_outbound": "No messages to citizens yet.",
     "channel": "Channel",
     "delivery_status": "Delivery status",
     "count": "Count",
     "last_attempt": "Last attempt",
     "channel_readiness": "Gateway readiness",
-    "ready": "Ready"
+    "ready": "Ready",
+    "working": "Working",
+    "not_set_up": "Not set up",
+    "about_title": "What this page is for",
+    "about_1": "Citizens tell GeoGuard about changes to lakes and government land. This page shows the admin whether that path works end to end:",
+    "about_reach": "Can citizens reach us? The web form, staff entering calls and visits, and WhatsApp.",
+    "about_reply": "Are citizens hearing back? Updates by SMS and WhatsApp, and messages that failed.",
+    "about_look": "Are their places being looked at? Each report asks the satellite screener for a fresh look at the place.",
+    "about_when": "Check it when citizens say they got no reply, after a gateway changes, or when the satellite queue grows. To work a citizen's case, open Citizen reports.",
+    "go_reports": "Open Citizen reports",
+    "go_simulator": "Try the WhatsApp conversation",
+    "reach_title": "Can citizens reach us?",
+    "reach_help": "The ways a report comes in.",
+    "web_portal": "Web form",
+    "web_portal_detail": "The public page /report, in English and Telugu.",
+    "staff_entry": "Entered by staff",
+    "staff_entry_detail": "Calls to the 1070 helpline, Praja Vani and walk-ins, on Citizen reports.",
+    "reply_title": "Are citizens hearing back?",
+    "reply_help": "Citizens who ask for updates get each step by SMS or WhatsApp. A failed message is tried again automatically.",
+    "exhausted_help": "Some messages failed after every retry. Check the gateway on System status, then the citizen's report.",
+    "look_title": "Satellite looks waiting ({{n}})",
+    "look_help": "Each citizen's report asks for a fresh satellite look at the place. The screener answers them when it runs on a computer with internet (lp review-reports). A long queue means it has not run.",
+    "asked_on": "Asked {{date}}",
+    "kind": {
+      "automatic": "Automatic look after the report",
+      "requested": "Look requested by an official"
+    }
   },
   "map": {
     "assets_count": "{{count}} assets across the map",
@@ -1813,5 +1916,51 @@
     "awaiting_senior": "awaiting the senior official",
     "rec_department": "Passed to: {{dept}}",
     "no_district_officer": "No district officer covers this place: the senior official takes the district officer's steps."
+  },
+  "copilot": {
+    "title": "Ask GeoGuard",
+    "lede": "Ask about locations, incidents, legal documents and records in plain words. Answers come from the records you may see, with links to each one.",
+    "not_set_up": "Ask GeoGuard is not set up: the admin needs to give the API an Anthropic API key (LP_ANTHROPIC_API_KEY in .env), then restart the API.",
+    "rules": "Read-only. It reports what the records show: a satellite change is physical change, not a legal finding. Each question is kept in the audit log; the question and the matching records' details go to Anthropic to write the answer.",
+    "try": "Try asking:",
+    "ex_open_lakes": "Which lakes in Ranga Reddy district have open incidents?",
+    "ex_fill": "Where was land fill or levelling first seen in the last 90 days?",
+    "ex_documents": "What legal documents are attached to Kapra lake?",
+    "ex_approval": "Which incidents are waiting for the senior official's approval?",
+    "ex_unconfirmed": "Which lakes with open incidents have no confirmed boundary?",
+    "thinking": "Looking through the records",
+    "records_used": "Records used ({{n}})",
+    "question": "Your question",
+    "placeholder": "Ask a question… (Enter to send, Shift+Enter for a new line)",
+    "ask": "Ask",
+    "kind": {
+      "locations": "Locations",
+      "incidents": "Incidents",
+      "documents": "Documents",
+      "permits": "Permits",
+      "works": "Authorised works",
+      "court-cases": "Court cases"
+    },
+    "col": {
+      "name": "Location",
+      "place": "Village, mandal, district",
+      "boundary": "Boundary",
+      "open": "Open incidents",
+      "code": "Incident",
+      "state": "State",
+      "change": "Change",
+      "first_seen": "First seen",
+      "title": "Document",
+      "type": "Type",
+      "reference": "Reference",
+      "issued": "Issued",
+      "source": "Source",
+      "from": "From",
+      "agency": "Agency",
+      "work": "Work",
+      "case": "Case",
+      "court": "Court",
+      "hearing": "Next hearing"
+    }
   }
 }

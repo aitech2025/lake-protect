@@ -172,9 +172,10 @@ def _sql(user: User | None) -> str:
 
 def list_alerts(db: Session, *, state=None, change_type=None, cohort=None, asset_id=None, district=None, mandal=None,
                 village=None, waiting: bool = False, new_in_week: str | None = None, now: dt.datetime | None = None,
-                user: User | None = None) -> list[dict]:
+                user: User | None = None, include_tests: bool = False) -> list[dict]:
     """The incidents, filtered to what `user` may see (all of them when no user is given, for internal use)."""
-    rows = db.execute(text(_sql(user)), {"alert_id": None, "asset_id": asset_id, "include_demo": False}).mappings().all()
+    # WhatsApp simulator incidents (is_demo) are listed only when asked: for the admin who made them (D-070).
+    rows = db.execute(text(_sql(user)), {"alert_id": None, "asset_id": asset_id, "include_demo": include_tests}).mappings().all()
     out = [_row_out(dict(r)) for r in rows]
     if state:
         out = [r for r in out if r["state"] in set(state.split(","))]

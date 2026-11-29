@@ -84,7 +84,7 @@ test.describe("a report at a real lake", () => {
     await page.screenshot({ path: shot("m18-02-reference"), fullPage: true });
 
     // 2. The district officer opens the report's incident: the citizen's words, the satellite review waiting.
-    await login(page, "demo.district2");
+    await login(page, "demo.district");
     await openIncidentOf(page, ref);
     await expect(page.getByTestId("citizen-origin")).toContainText("Lorries tipping soil");
     await expect(page.getByTestId("satellite-review-result")).toHaveText("Waiting for the satellite review");
