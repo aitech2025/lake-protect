@@ -69,6 +69,12 @@ export type User = { id: number; username: string; name: string; role: string; l
 export type AlertRow = {
   id: number;
   code: string;
+  // The risk score of a citizen's incident (D-082), for officials.
+  risk_score?: number | null;
+  risk_band?: "high" | "medium" | "low" | null;
+  // The land cover before and after a change the screen found (D-084).
+  cover_before?: string | null;
+  cover_after?: string | null;
   origin?: "satellite" | "citizen";
   citizen_reports?: number;
   state: string;

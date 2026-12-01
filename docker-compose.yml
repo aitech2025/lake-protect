@@ -133,11 +133,11 @@ services:
         condition: service_healthy
 
   # Satellite review of citizens' reports (D-063) and the image series officials ask for (D-074):
-  # checked every 15 seconds. Needs internet for the images; without it each request is retried and
+  # checked every 5 seconds, side by side (D-082). Needs internet for the images; without it each request is retried and
   # then marked as not fetched, and the desk keeps working.
   reviewer:
     image: lakeprotect-screener:dev
-    command: lp review-reports --every 15
+    command: lp review-reports --every 5
     restart: unless-stopped
     environment:
       LP_API_URL: http://api:8000

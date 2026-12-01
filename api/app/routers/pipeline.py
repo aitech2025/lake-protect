@@ -248,7 +248,7 @@ def post_review(review_id: int, body: ReviewIn, db: Session = Depends(get_db)) -
     from app.models import SatelliteReview
 
     rv = db.get(SatelliteReview, review_id)
-    if rv is None or rv.is_demo:
+    if rv is None:
         raise HTTPException(404, "No such review")
     if rv.status != "pending":
         raise HTTPException(409, f"The review is already {rv.status}")

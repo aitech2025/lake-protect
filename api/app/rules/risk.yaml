@@ -1,0 +1,93 @@
+# The risk score of every incident (DECISIONS.md D-082, D-083).
+#
+# How strongly the evidence points to a physical change on watched public land that needs an official's
+# review: a triage aid for the officials and the admin, never shown to the citizen, and never a finding.
+# Officials decide (AGENTS.md). Every point is listed beside the score, so it can be explained and checked.
+# One scale for all incidents, whether a citizen reported the place or the weekly screen found the change,
+# so one list can be ordered by it. Change any value here only with a new version; every score stores the
+# version it was made with.
+version: risk-v2
+
+# --- What the satellite says --------------------------------------------------------------------
+# A citizen's incident: what the automatic satellite check found within 150 m of the pin.
+satellite:
+  change_found: 40
+  pending: 15        # still checking: neither for nor against
+  no_clear_look: 15  # cloud every time: unknown
+  failed: 15
+  no_change: 5       # clear looks, no change: small works may still not show from space
+# An incident the weekly screen found: the change was seen on two looks at least 5 days apart.
+detected:
+  change: 25
+  radar_confirmed: 10       # Sentinel-1 radar rose too (optical and radar agree)
+  detector_confidence: 10   # the detector's confidence (0 to 1) times this
+  seen_again:               # each later weekly screen that saw it still there
+    per_screen: 2
+    max: 6
+  history_partial: -5       # fewer seasonal looks than the rules want: less sure it is not seasonal
+  # What changed, as the screen classed it.
+  changed:
+    building: 10
+    soil_fill: 10
+    small_structure: 8
+    levelling: 8
+    clearing: 2             # vegetation cleared: often seasonal or cultivation
+    other: 2
+
+# A change earns more the larger it is (the screen reports nothing under 1,000 sq m).
+change_area:
+  - {at_least_sq_m: 5000, points: 10}
+  - {at_least_sq_m: 2000, points: 6}
+  - {at_least_sq_m: 1000, points: 3}
+# First seen after the policy cut-off date (rules/config.yaml), or before it: an older feature.
+change_after_cutoff: 5
+change_before_cutoff: -10
+
+# --- Where it is --------------------------------------------------------------------------------
+zone:
+  inside_ftl: 25
+  buffer: 20
+  watch_ring: 10
+  outside: 0
+# The zone above is measured against a boundary that is not confirmed (an OpenStreetMap outline or an
+# estimate): it may be wrong, so this share of the zone's points is taken back (inside the FTL -15,
+# buffer -12, watch ring -6). A change in the watch ring still counts for more than one outside.
+boundary_unconfirmed_share: 0.6
+# A citizen's pin no watched location holds: its own 50 m circle.
+reported_place: 10
+
+# --- What people say ----------------------------------------------------------------------------
+# What the citizen said they saw (a citizen's incident).
+reported:
+  construction: 10
+  dumping: 10
+  fencing: 8
+  clearing: 6
+  other: 3
+# Citizens reporting the place: for a citizen's incident, those after the first; for one the screen
+# found, every citizen report linked to it.
+corroboration:
+  per_report: 5
+  max: 10
+photos: 5
+
+# --- What the records say -----------------------------------------------------------------------
+permit_or_work: -15         # a permit or authorised work recorded over the place
+repeat_false_reports: -15   # the reporter's earlier reports at this place were found false
+
+bands:
+  high: 60    # 60 and over
+  medium: 35  # 35 to 59; under 35 is low
+
+# How sure the score is: points for evidence that firms it up.
+confidence:
+  satellite_answer: 2      # a clear satellite answer: a change found (or seen twice), or clear looks with no change
+  radar: 1                 # radar agrees
+  detector: 1              # the detector's confidence is at least detector_min
+  detector_min: 0.75
+  confirmed_boundary: 1    # the boundary is a confirmed one (final notification, survey or marked)
+  photos: 1
+  corroborated: 1
+  levels:
+    high: 4    # 4 and over
+    medium: 2  # 2 or 3; under 2 is low

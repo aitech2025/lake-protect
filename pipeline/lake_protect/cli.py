@@ -263,26 +263,52 @@ def _screen_once(api, token, as_of, asset, out, workers, dry_run) -> None:
 def review_reports(
     api: str = typer.Option("http://localhost:8100", envvar="LP_API_URL", help="GeoGuard API."),
     token: str = typer.Option(..., envvar="LP_PIPELINE_TOKEN", help="Pipeline token (LP_PIPELINE_TOKEN)."),
-    every: int = typer.Option(0, help="Look for new reviews and image series every this many seconds (the reviewer service uses 15). 0: once."),
+    every: int = typer.Option(0, help="Look for new reviews and image series every this many seconds (the reviewer service uses 5). 0: once."),
     radar: bool = typer.Option(True, help="Use Sentinel-1 radar to confirm built-up, as the weekly screen does."),
-    workers: int = typer.Option(8, help="Parallel reads."),
+    workers: int = typer.Option(16, help="Parallel reads, as the weekly screen (32 gets throttled by the image host, D-082)."),
 ) -> None:
-    """Satellite review of citizens' reports (D-063), and the image series officials ask for (D-074)."""
+    """Satellite review of citizens' reports (D-063), and the image series officials ask for (D-074).
+    The two run side by side (D-082), so a long ISRO download never holds up a look."""
+    import threading
     import time
 
     import httpx
 
-    while True:
-        try:
-            _review_once(api, token, radar, workers)
-        except httpx.TransportError as exc:
+    def loop(step) -> None:
+        while True:
+            try:
+                step()
+            except httpx.TransportError as exc:
+                if not every:
+                    raise
+                # The app is restarting or unreachable: the service waits and tries again.
+                typer.echo(f"The app cannot be reached ({type(exc).__name__}); trying again in {every} s")
+            except Exception as exc:  # noqa: BLE001 - one bad round must not stop the service
+                if not every:
+                    raise
+                typer.echo(f"Round failed: {type(exc).__name__}: {exc}")
             if not every:
-                raise
-            # The app is restarting or unreachable: the service waits and tries again.
-            typer.echo(f"The app cannot be reached ({type(exc).__name__}); trying again in {every} s")
-        if not every:
-            return
-        time.sleep(every)
+                return
+            time.sleep(every)
+
+    reviews = lambda: _review_once(api, token, radar, workers)  # noqa: E731
+    series = lambda: _series_once(api, token)  # noqa: E731
+    if not every:
+        reviews()
+        series()
+        return
+    threads = [threading.Thread(target=loop, args=(step,), name=name, daemon=True) for name, step in (("reviews", reviews), ("series", series))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+def _series_once(api: str, token: str) -> None:
+    import httpx
+
+    with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=300) as client:
+        _image_series(client)
 
 
 def _review_once(api: str, token: str, radar: bool, workers: int) -> None:
@@ -307,7 +333,6 @@ def _review_once(api: str, token: str, radar: bool, workers: int) -> None:
                 body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}
             resp = client.post(f"/pipeline/reviews/{item['id']}", json=body)
             typer.echo(f"  -> {body.get('result') or body['status']}: {resp.status_code} {resp.text[:160]}")
-        _image_series(client)
 
 
 def _image_series(client) -> None:

@@ -609,6 +609,9 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .row .meta + .meta { margin-top: 2px; }
 .row .score { display: grid; align-content: start; justify-items: end; gap: 0; color: var(--text-3); font-size: var(--fs-xs); text-align: right; white-space: nowrap; }
 .row .score b { font: 500 var(--fs-xl)/1.1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.row .score.risk-high b { color: var(--open-ink); }
+.row .score.risk-medium b { color: var(--review-ink); }
+.row .score.risk-low b { color: var(--ok-ink); }
 .change-type { font-weight: 500; color: var(--text); }
 .toolbar { display: grid; gap: 12px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface-2); }
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
@@ -704,6 +707,83 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
 .timeline li::before { content: ""; position: absolute; left: -5px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--text-3); }
 .timeline li:first-child::before { border-color: var(--accent); background: var(--accent); }
+/* What changed (D-084): the land cover before and after, the facts, and the change highlighted. */
+.what-changed { display: grid; gap: 12px; margin-bottom: 16px; border-left: 4px solid #d69b32; }
+.changed-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.changed-head h2 { display: flex; align-items: center; gap: 8px; }
+.changed-head h2 svg { width: 18px; height: 18px; color: #a36b12; }
+.changed-head .small { display: inline-flex; align-items: center; gap: 4px; }
+.changed-head .small svg { width: 13px; height: 13px; }
+.changed-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; font-size: var(--fs-lg, 1.15rem); }
+.changed-sentence { margin: -4px 0 0; color: var(--text-2); }
+.cover-change { display: inline-flex; align-items: center; gap: 6px; }
+.cover-change > svg { width: 16px; height: 16px; color: var(--text-3); }
+.cover { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); font-size: var(--fs-sm); font-weight: 500; color: var(--text); white-space: nowrap; }
+.cover i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgb(0 0 0 / 0.25); background: #9aa5b1; }
+.cover-water i { background: #2f80c9; }
+.cover-vegetation i { background: #3e8e57; }
+.cover-scrub i { background: #9bb46a; }
+.cover-vegetation_or_bare i { background: linear-gradient(135deg, #3e8e57 50%, #c99a63 50%); }
+.cover-bare i { background: #c99a63; }
+.cover-built i { background: #7c8da0; }
+.cover-land i { background: #b9a37d; }
+.meta .cover-change .cover { padding: 1px 8px 1px 5px; font-size: var(--fs-xs); }
+.meta .cover-change .cover i { width: 10px; height: 10px; }
+.meta .cover-change > svg { width: 13px; height: 13px; }
+.changed-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 0; }
+.changed-facts > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.changed-facts dt { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em; }
+.changed-facts dt svg { width: 13px; height: 13px; }
+.changed-facts dd { display: grid; gap: 2px; margin: 4px 0 0; }
+.changed-facts dd b { font-size: var(--fs-sm); color: var(--text); }
+.changed-facts dd small { color: var(--text-3); }
+.changed-compare { display: grid; gap: 8px; }
+.swipe { margin: 0; display: grid; gap: 6px; }
+.swipe-stage { position: relative; aspect-ratio: 1; max-width: 560px; width: 100%; overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--imagery-bg); }
+.swipe-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.swipe-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
+.swipe-line { position: absolute; top: 0; bottom: 0; left: var(--cut); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); pointer-events: none; }
+.swipe-tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: var(--r-xs); background: rgb(15 20 18 / 0.78); color: #fff; font-size: var(--fs-xs); pointer-events: none; }
+.swipe-tag.left { left: 8px; }
+.swipe-tag.right { right: 8px; }
+.swipe input[type=range] { max-width: 560px; width: 100%; accent-color: #d69b32; }
+.changed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+/* Zoomed in on the change: the 10 m pixels shown as they are, not smoothed. */
+.swipe.zoomed .swipe-img { transform: scale(2.6); image-rendering: pixelated; }
+.what-changed .pair.zoomed figure { overflow: hidden; }
+.what-changed .pair.zoomed img { transform: scale(2.6); image-rendering: pixelated; }
+.swatch-change { display: inline-block; width: 18px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 3px dashed #ffd640; filter: drop-shadow(0 0 1px #000); }
+/* The risk score of a citizen's incident (D-082): band in words and colour, every point listed. */
+.risk-panel { display: grid; gap: 8px; margin-bottom: 16px; border-top: 3px solid var(--line-strong); }
+.risk-panel.risk-high { border-top-color: var(--open-dot); }
+.risk-panel.risk-medium { border-top-color: var(--review-dot); }
+.risk-panel.risk-low { border-top-color: var(--ok-dot); }
+.risk-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.risk-head h2 { display: flex; align-items: center; gap: 8px; }
+.risk-head h2 svg { width: 18px; height: 18px; color: var(--text-3); }
+.risk-private { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); }
+.risk-private svg { width: 12px; height: 12px; }
+.risk-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.risk-score { font-size: 2.2rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); }
+.risk-of { color: var(--text-3); margin-left: -6px; }
+.risk-meter { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.risk-meter span { display: block; height: 100%; border-radius: 3px; background: var(--text-3); }
+.risk-high .risk-meter span { background: var(--open-dot); }
+.risk-medium .risk-meter span { background: var(--review-dot); }
+.risk-low .risk-meter span { background: var(--ok-dot); }
+.pill.risk-high { background: var(--open-tint); color: var(--open-ink); }
+.pill.risk-medium { background: var(--review-tint); color: var(--review-ink); }
+.pill.risk-low { background: var(--ok-tint); color: var(--ok-ink); }
+.risk-factors { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.risk-factors li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.risk-factors li:last-child { border-bottom: 0; }
+.risk-factors b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.risk-factors b.minus { color: var(--ok-ink); }
+.risk-history summary { cursor: pointer; color: var(--accent); }
+.risk-history ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); }
+.risk-note { border-top: 1px solid var(--line); padding-top: 8px; }
+/* At the top of the Next step panel: part of it, not a panel within it. */
+.detail-decision .risk-panel { margin: -4px 0 16px; padding: 0 0 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
 /* The full history: closed until asked for (D-078). */
 .history-panel > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
 .history-panel > summary::-webkit-details-marker { display: none; }

@@ -116,6 +116,10 @@ location pages, navigation counts and the Overview, and their officials are told
 them out of outside channels (SMS, WhatsApp, SMTP email), the monthly bulletin, Analysis and Ask
 GeoGuard.
 
+Every incident carries a risk score (D-082, D-083, `api/app/rules/risk.yaml`): a rule-based triage aid,
+append-only and audited, for officials and the admin only; the incident list is ordered by it. Never add it to a citizen page, message
+or endpoint, and never present it as a finding.
+
 Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. Never give it a tool
 that writes, and never send it people's details (citizens, owners, claimants) or file contents.
 

@@ -92,3 +92,32 @@ def test_change_detection_refuses_a_look_after_as_of():
     dates = [dt.date(2024, 6, 1), dt.date(2024, 7, 5)]
     with pytest.raises(AssertionError):
         detect(dates, np.ones((2, 4, 4), np.uint8), np.ones((4, 4), bool), dt.date(2024, 1, 1), dt.date(2024, 6, 30))
+
+
+def test_the_settled_past_is_cached_and_the_recent_months_are_asked_each_time(monkeypatch, tmp_path):
+    """D-082: a page of 100 items; the settled past comes from disk on the second search, the recent
+    months are asked for again, and nothing after the as-of day is asked for."""
+    monkeypatch.setenv("LP_CACHE_DIR", str(tmp_path))
+    calls = []
+
+    class FakeSearch:
+        def items(self):
+            return iter([])
+
+    class FakeClient:
+        def search(self, **kw):
+            calls.append(kw)
+            return FakeSearch()
+
+    import pystac_client
+
+    monkeypatch.setattr(pystac_client.Client, "open", staticmethod(lambda url: FakeClient()))
+    today = dt.date.today()
+    cut = stac.settled_until(today)
+    assert cut < today and (today - cut).days <= 62 and (cut + dt.timedelta(days=1)).day == 1
+    stac.search_items((78.0, 17.0, 78.1, 17.1), dt.date(2023, 1, 1), today)
+    assert len(calls) == 2 and all(c["limit"] == stac.PAGE == 100 for c in calls)
+    assert calls[0]["datetime"][1] == end_of_day(cut) and calls[1]["datetime"][0].date() == cut + dt.timedelta(days=1)
+    assert calls[1]["datetime"][1] == end_of_day(today)
+    stac.search_items((78.0, 17.0, 78.1, 17.1), dt.date(2023, 1, 1), today)
+    assert len(calls) == 3  # only the recent months again

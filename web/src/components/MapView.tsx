@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Focus } from "lucide-react";
 import { HYDERABAD, SATELLITE, worldStyle } from "./worldStyle";
 
-export type Pin = { id: number | string; lon: number; lat: number; colour: string; label?: string; big?: boolean; onClick?: () => void };
+export type Pin = { id: number | string; lon: number; lat: number; colour: string; label?: string; big?: boolean; hoverLabel?: boolean; onClick?: () => void };
 
 type Box = [number, number, number, number];
 type Padding = { top: number; right: number; bottom: number; left: number };
@@ -277,7 +277,7 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       // while the pointer is on the dot or it has keyboard focus, and hides it again after (D-078).
       if (p.label) {
         const label = document.createElement("div");
-        label.className = p.big ? "pin-label" : "pin-label on-hover";
+        label.className = p.big && !p.hoverLabel ? "pin-label" : "pin-label on-hover";
         label.setAttribute("aria-hidden", "true");
         label.textContent = p.label;
         el.appendChild(label);

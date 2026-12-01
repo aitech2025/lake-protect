@@ -30,6 +30,7 @@ from app.models import Alert, Asset, Candidate, Observation
 from app.notify import service as notify
 from app.rules import config as rules
 from app.rules import legal_check, priority
+from app.services import risk
 from app.services import boundaries as bsvc
 from app.storage import store
 from app.workflow import incidents as lifecycle
@@ -218,11 +219,13 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
                          "change_type": candidate.change_type},
                 at=at,
             )
+            risk.assess(db, alert, at, "seen_again")  # a later screen still sees it (D-083)
             return _out(alert, candidate, check, "recorded_on_open_incident")
 
     earlier = _overlapping_alerts(db, candidate, frozenset({IncidentState.CLOSED.value, IncidentState.DISMISSED.value}))
     related = next((a.id for a in earlier if a.resolution != "auto"), None)
     alert = _new_alert(db, candidate, asset, at, related)
+    risk.assess(db, alert, at, "detected")  # at once, before any review (D-083)
     if verdict in lifecycle.AUTO_CLOSE:
         lifecycle.auto_close(db, alert, verdict, at=at)
         return _out(alert, candidate, check, "closed_by_legal_check")

@@ -48,7 +48,10 @@ _LIST_SQL = (
            ST_Y(ST_PointOnSurface(b.geom)) AS lat, ST_X(ST_PointOnSurface(b.geom)) AS lon,
            sc.status AS screen_status, sc.looks AS screen_looks, sc.first_look AS screen_first_look,
            sc.last_look AS screen_last_look, sc.candidates AS screen_candidates, sc.as_of AS screened_as_of,
-           sc.rule_version AS screen_rule_version
+           sc.rule_version AS screen_rule_version,
+           (SELECT count(*) FROM alerts al JOIN candidates c ON c.id = al.candidate_id
+             WHERE c.asset_id = a.id AND al.state::text IN ('OPEN', 'UNDER_REVIEW', 'FIELD_VISIT', 'FIELD_REPORTED', 'RECOMMENDED', 'CONFIRMED')
+               AND {alert_scope}) AS open_incidents
     FROM assets a
     LEFT JOIN public_assets pa ON pa.id = a.platform_asset_id
     LEFT JOIN LATERAL (
@@ -74,7 +77,7 @@ _LIST_SQL = (
 
 
 def _list_sql(user: User):
-    return text(_LIST_SQL.replace("{scope}", access.asset_sql(user, "a")))
+    return text(_LIST_SQL.replace("{scope}", access.asset_sql(user, "a")).replace("{alert_scope}", access.alert_sql(user, "al", "a")))
 
 
 def _feature(row: dict) -> dict:

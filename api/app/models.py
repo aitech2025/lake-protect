@@ -874,3 +874,20 @@ class ImageSeries(Base):
     isro_scenes: Mapped[list] = mapped_column(JSONB, default=list)
     detail: Mapped[str | None] = mapped_column(Text)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class RiskAssessment(Base):
+    """Append-only: the risk score of a citizen's incident, each time it is made (D-082, migration 0022).
+    For officials only; never shown to the citizen."""
+
+    __tablename__ = "risk_assessments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"))
+    at: Mapped[dt.datetime] = mapped_column(TZ)
+    stage: Mapped[str] = mapped_column(Text)
+    score: Mapped[Decimal] = mapped_column(Numeric(5, 1))
+    band: Mapped[str] = mapped_column(Text)
+    confidence: Mapped[str] = mapped_column(Text)
+    factors: Mapped[dict] = mapped_column(JSONB)
+    rule_version: Mapped[str] = mapped_column(Text)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -12,6 +12,7 @@ import { MapView, type Pin } from "../components/MapView";
 import { PageState } from "../components/PageState";
 import { Segmented } from "../components/Segmented";
 import { ScreeningSummary } from "./Screening";
+import { CoverChange } from "./WhatChanged";
 
 type Filter = "active" | "all" | (typeof STATES)[number];
 const FILTERS: Filter[] = ["active", ...STATES, "all"];
@@ -35,6 +36,7 @@ export function Queue() {
   const [filter, setFilter] = useState<Filter>(linked.length ? "all" : "active");
   const [change, setChange] = useState("");
   const [cohort, setCohort] = useState("");
+  const [riskBand, setRiskBand] = useState("");
   // The kind of land is in the address (?land=lakes|lands), so a tab can be refreshed or shared.
   const landParam = params.get("land");
   const landTab: "all" | "lakes" | "lands" = landParam === "lakes" || landParam === "lands" ? landParam : "all";
@@ -56,8 +58,9 @@ export function Queue() {
     else if (filter !== "all") rows = rows.filter((r) => r.state === filter);
     if (change) rows = rows.filter((r) => (change === "building" ? ["building", "small_structure"].includes(r.change_type) : r.change_type === change));
     if (cohort) rows = rows.filter((r) => r.cohort === cohort);
+    if (riskBand) rows = rows.filter((r) => r.risk_band === riskBand);
     return rows;
-  }, [data, filter, change, cohort]);
+  }, [data, filter, change, cohort, riskBand]);
   const isLake = (r: AlertRow) => r.asset_type === "lake";
   const landCounts = { all: narrowedRows.length, lakes: narrowedRows.filter(isLake).length, lands: narrowedRows.filter((r) => !isLake(r)).length };
   const items = useMemo(
@@ -72,7 +75,7 @@ export function Queue() {
       .map((a) => a.properties),
     [areas.data, landTab],
   );
-  const narrowed = !!(change || cohort || area.district || area.mandal || area.village || landTab !== "all");
+  const narrowed = !!(change || cohort || riskBand || area.district || area.mandal || area.village || landTab !== "all");
 
   const pins: Pin[] = useMemo(
     () =>
@@ -89,7 +92,7 @@ export function Queue() {
   );
   const name = (r: AlertRow) => (i18n.language === "te" && r.asset_name_te ? r.asset_name_te : r.asset_name);
   const zone = (r: AlertRow) => (r.zone ? t(r.asset_type === "recovered_parcel" && r.zone === "inside_ftl" ? "zone_parcel.inside_ftl" : `zone.${r.zone}`) : "");
-  const clearNarrowing = () => { setChange(""); setCohort(""); setArea(NO_AREA); setLandTab("all"); };
+  const clearNarrowing = () => { setChange(""); setCohort(""); setRiskBand(""); setArea(NO_AREA); setLandTab("all"); };
   const clearRules = () => {
     setParams((prev) => {
       const q = new URLSearchParams(prev);
@@ -151,6 +154,15 @@ export function Queue() {
               {["A_RECOVERED", "B_FINAL", "C_PRELIM", "D_UNNOTIFIED"].map((c) => <option key={c} value={c}>{t(`cohort.${c}`)}</option>)}
             </select>
           </label>
+          {!field && (
+            <label className="field">
+              {t("risk.filter")}
+              <select value={riskBand} onChange={(e) => setRiskBand(e.target.value)} data-testid="filter-risk">
+                <option value="">{t("group.all")}</option>
+                {(["high", "medium", "low"] as const).map((b) => <option key={b} value={b}>{t(`risk.band.${b}`)}</option>)}
+              </select>
+            </label>
+          )}
           {narrowed && <button type="button" className="btn secondary sm" onClick={clearNarrowing}><X aria-hidden="true" />{t("queue.clear_filters")}</button>}
         </div>
       </div>
@@ -167,6 +179,7 @@ export function Queue() {
                 <span className="meta">
                   <StatePill state={r.state} />
                   <b className="change-type">{t(`change.${r.change_type}`)}</b>
+                  <CoverChange before={r.cover_before} after={r.cover_after} />
                   {r.origin === "citizen" && <span className="pill field" data-testid="origin-citizen">{t("queue.citizen")}</span>}
                   {r.is_demo && <span className="pill review" data-testid="whatsapp-test-badge">{t("whatsapp_test.badge")}</span>}
                   {r.field_officer && r.state === "FIELD_VISIT" && <span>{t("case.assigned_to", { name: r.field_officer })}</span>}
@@ -185,9 +198,10 @@ export function Queue() {
                   <span className="mono">{r.code}</span>
                 </span>
               </span>
-              <span className="score">
-                <b>{r.priority_score !== null ? Math.round(r.priority_score) : "–"}</b>
-                {t("queue.priority", { score: "" }).trim()}
+              {/* The risk score (D-083): the number the list is ordered by, with its band in words. */}
+              <span className={`score${r.risk_band ? ` risk-${r.risk_band}` : ""}`} data-testid="row-risk">
+                <b>{r.risk_score != null ? Math.round(r.risk_score) : "–"}</b>
+                {r.risk_band ? t("queue.risk_label", { band: t(`risk.band.${r.risk_band}`) }) : t("risk.title")}
               </span>
             </Link>
           ))}

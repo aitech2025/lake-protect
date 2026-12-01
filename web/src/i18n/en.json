@@ -207,7 +207,7 @@
   "queue": {
     "title": "Incidents",
     "count": "{{count}} incidents",
-    "sorted": "Open first, then by priority",
+    "sorted": "Open first, then the highest risk",
     "empty": "No incidents match these filters.",
     "priority": "Priority {{score}}",
     "due": "Due {{date}}",
@@ -235,7 +235,8 @@
     "clear_filters": "Clear filters",
     "field_lede": "{{count}} incidents assigned to you, the open visits first.",
     "field_empty": "No field visit is assigned to you. A district officer assigns them.",
-    "all_land": "All"
+    "all_land": "All",
+    "risk_label": "Risk · {{band}}"
   },
   "detail": {
     "back": "All incidents",
@@ -1571,7 +1572,11 @@
     "fit": "Fit the map to the locations",
     "base": "Base map",
     "base_map": "Map",
-    "base_satellite": "Satellite"
+    "base_satellite": "Satellite",
+    "legend_incidents_one": "With an open incident ({{count}})",
+    "legend_incidents_other": "With open incidents ({{count}})",
+    "legend_clear_one": "No open incident ({{count}})",
+    "legend_clear_other": "No open incident ({{count}})"
   },
   "inspection": {
     "title": "Field inspections",
@@ -2164,6 +2169,133 @@
     "evidence": "Evidence pack sealed",
     "notified_plain": "Officials notified",
     "told": "Told: {{names}}",
-    "citizen_told": "Update sent to the citizen ({{ref}})"
+    "citizen_told": "Update sent to the citizen ({{ref}})",
+    "risk": "Risk score {{score}} ({{band}}), {{level}} confidence"
+  },
+  "risk": {
+    "title": "Risk score",
+    "private": "Officials only",
+    "pill": "Risk {{score}} · {{band}}",
+    "band": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "level": {
+      "high": "high",
+      "medium": "medium",
+      "low": "low"
+    },
+    "confidence": "Confidence: {{level}}",
+    "why": "Why this score",
+    "stage": {
+      "reported": "Made when the report came in; it updates when the satellite check is back",
+      "satellite_checked": "With the satellite check",
+      "new_report": "Updated: another citizen reported the place",
+      "detected": "Made when the weekly screen found the change",
+      "seen_again": "Updated: a later weekly screen still sees the change",
+      "rescored": "Made under the current rules"
+    },
+    "stage_short": {
+      "reported": "before the satellite check",
+      "satellite_checked": "with the satellite check",
+      "new_report": "another citizen's report",
+      "detected": "the weekly screen found it",
+      "seen_again": "seen again",
+      "rescored": "current rules"
+    },
+    "factor": {
+      "satellite_change_found": "Satellite: a change seen within 150 m of the pin",
+      "satellite_no_change": "Satellite: clear looks, no change seen (small works may not show)",
+      "satellite_no_clear_look": "Satellite: no clear look yet (cloud)",
+      "satellite_pending": "Satellite check still running",
+      "satellite_failed": "Satellite check could not be done",
+      "change_area": "Size of the change: about {{area}} sq m",
+      "change_after_cutoff": "First seen after the {{date}} cut-off",
+      "change_before_cutoff": "First seen before the {{date}} cut-off: an older feature",
+      "zone_inside_ftl": "Inside the boundary (FTL)",
+      "zone_buffer": "In the buffer zone",
+      "zone_watch_ring": "In the 100 m watch ring",
+      "zone_outside": "Outside the watched zones",
+      "reported_place": "A place no watched location holds",
+      "reported": "Reported: {{what}}",
+      "corroboration_one": "{{count}} more citizen reported the place",
+      "corroboration_other": "{{count}} more citizens reported the place",
+      "photos": "Photos with the report",
+      "permit_or_work": "A permit or authorised work is recorded here",
+      "repeat_false_reports": "This reporter's earlier reports here were found false",
+      "detected_change": "Weekly screen: a change seen on two looks",
+      "radar_confirmed": "Radar agrees (Sentinel-1)",
+      "detector_confidence": "Detector's confidence: {{pct}}%",
+      "changed": "What changed: {{what}}",
+      "seen_again_one": "Seen again by {{count}} later weekly screen",
+      "seen_again_other": "Seen again by {{count}} later weekly screens",
+      "history_partial": "Fewer seasonal looks than the rules want",
+      "boundary_unconfirmed": "The boundary is not confirmed, so the zone counts for less",
+      "citizen_reports_one": "{{count}} citizen reported the place",
+      "citizen_reports_other": "{{count}} citizens reported the place"
+    },
+    "sure_because": "Confidence rests on:",
+    "sure": {
+      "satellite_answer": "a clear satellite answer",
+      "confirmed_boundary": "a confirmed boundary",
+      "photos": "photos",
+      "corroborated": "other citizens' reports",
+      "radar": "radar agreeing",
+      "detector": "a confident detection"
+    },
+    "earlier_one": "{{count}} earlier score",
+    "earlier_other": "{{count}} earlier scores",
+    "note": "A triage aid from the evidence above (rules {{version}}): it orders what to look at first. It is not a finding; officials decide. The citizen does not see it.",
+    "filter": "Risk"
+  },
+  "changed": {
+    "title": "What changed",
+    "source": "Seen by the weekly satellite screen",
+    "cover": {
+      "water": "Water",
+      "vegetation": "Vegetation",
+      "scrub": "Scrub or grass",
+      "vegetation_or_bare": "Vegetation or bare ground",
+      "bare": "Bare ground",
+      "built": "Built-up",
+      "land": "Land"
+    },
+    "means": {
+      "soil_fill": "Water at the edge has become bare ground: earth or debris appears to have been filled in.",
+      "clearing": "Vegetation has been removed, leaving bare ground.",
+      "levelling": "Scrub or grass has been scraped to bare earth: the ground appears levelled.",
+      "building": "Ground has become built-up: a building or hard surface appears.",
+      "small_structure": "A small structure appears.",
+      "water_loss": "Water has receded. Alone this never raises an alert; seasons and drought do this."
+    },
+    "size": "How much",
+    "size_value": "About {{sqm}} sq m ({{acres}} acre)",
+    "growing": "Growing: {{pct}}% larger on the latest look",
+    "shrinking": "{{pct}}% smaller on the latest look",
+    "where": "Where",
+    "boundary_estimate": "Against an estimated boundary",
+    "when": "When",
+    "between": "Between {{from}} and {{to}}",
+    "first_seen": "First seen {{date}}",
+    "window_one": "Last clear look and first changed look {{count}} day apart",
+    "window_other": "Last clear look and first changed look {{count}} days apart",
+    "stayed": "Still there",
+    "looks_one": "On {{count}} look",
+    "looks_other": "On {{count}} looks in a row",
+    "latest": "latest {{date}}",
+    "seen_again_one": "seen again by {{count}} later weekly screen",
+    "seen_again_other": "seen again by {{count}} later weekly screens",
+    "sensor": "Seen by",
+    "optical": "Sentinel-2 optical, 10 m",
+    "radar_yes": "Sentinel-2 optical, and Sentinel-1 radar agrees",
+    "built_no_radar": "Built-up seen without the radar check",
+    "confidence": "Detector's confidence {{pct}}%",
+    "view": "How to compare",
+    "swipe": "Swipe",
+    "pair": "Side by side",
+    "slider": "Move to compare the before and after images",
+    "outlined": "The change is outlined in yellow on both images; the lake boundary in blue, the buffer in red.",
+    "zoom": "Zoom in on the change"
   }
 }

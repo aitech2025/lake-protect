@@ -97,3 +97,16 @@ def test_the_navigation_counts_follow_each_persons_access(db, client):
     field = client.get("/nav/counts", headers=auth(team.field)).json()
     assert field["incidents"] == 0 and field["reports"] is None  # nothing assigned; no citizen reports page
     assert TEST_DISTRICT  # the Team covers the test district
+
+
+def test_the_locations_list_counts_open_incidents_within_each_persons_access(db, client):
+    """D-085: the Map colours a location red when it has an open incident, green when it has none."""
+    team = Team(db)
+    elsewhere = make_user(db, "district_officer")
+    cover(db, elsewhere, "Other District")
+    with_one, quiet = make_asset(db), make_asset(db)
+    ingest(db, with_one)
+    rows = {f["id"]: f["properties"]["open_incidents"] for f in client.get("/assets", headers=auth(team.senior)).json()["features"]}
+    assert rows[with_one.id] == 1 and rows[quiet.id] == 0
+    assert client.get(f"/assets/{with_one.id}", headers=auth(team.district)).json()["properties"]["open_incidents"] == 1
+    assert with_one.id not in {f["id"] for f in client.get("/assets", headers=auth(elsewhere)).json()["features"]}

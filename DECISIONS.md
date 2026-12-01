@@ -911,6 +911,125 @@ The owner asked for four changes to the desk.
   - The "locations watched" tile opens the Map, since they have no Locations page.
   - The link to Analysis is hidden, since Analysis is for the other three roles.
 
+### D-082: Satellite looks and images within a minute; a risk score on every citizen incident (owner, 1 Dec 2026)
+- **Why it was slow:**
+  - **The catalogue:** the Sentinel-2 catalogue was read 10 results a page. A place's four years of
+    passes took 46 requests one after another, about 47 s, on every look.
+  - **One queue:** looks and image series waited behind each other in one queue.
+  - **Test incidents:** a WhatsApp test incident's automatic check was skipped, so it never finished.
+- **What changed:**
+  - **Pages of 100:** the catalogue is read 100 results a page.
+  - **Cached past:** the settled past (up to the end of the month before last) is kept on disk. A
+    repeat look only asks for the recent months.
+  - **Two queues:** the worker runs looks and image series side by side, and checks every 5 s.
+  - **Parallel reads:** a look reads 16 files at once. 32 is throttled by the image host: one test
+    took 57 minutes. An image series reads 8 cloud layers and 3 pictures at once, so the two together
+    stay under that.
+  - **Test incidents too:** test incidents' checks and looks are answered (D-077).
+- **Measured on the live stack:**
+  - **Look now (latest):** 9 s from click to result, against 5 to 8 minutes before.
+  - **Image series:** the standard view in 10 s, and both views in 28 s on a place seen before.
+  - **A first look at a new place:** about 70 s (105 s at 8 reads). Its four years of images must be
+    read once.
+  - **A close-up never downloaded before:** still minutes, because each ISRO product is about 600 MB.
+- **Risk score.** Every citizen's incident gets a risk score (`rules/risk.yaml`, `risk-v1`). It is a
+  triage aid: how strongly the evidence points to a physical change on watched public land that needs
+  review.
+  - **When:** as soon as the incident opens, before any review, from what is known then; again when
+    the automatic satellite check is back; again when another citizen reports the place.
+  - **What it counts:**
+    - the satellite answer within 150 m of the pin, and the change's size and date against the cut-off;
+    - the zone, or a place no watched location holds;
+    - what was reported;
+    - other citizens' reports and photos;
+    - a permit or authorised work recorded at the place;
+    - a reporter whose earlier reports here were false.
+  - **How it reads:** 0 to 100, with a band (high 60+, medium 35+, low). Confidence comes from a clear
+    satellite answer, a confirmed boundary, photos and corroboration. Every point is listed.
+  - **Kept:** each score is append-only (`risk_assessments`, migration 0022) and audited
+    (`incident.risk_scored`).
+  - **Who sees it:** officials and the admin only. It shows at the top of an incident's Next step
+    panel, in its header, timeline and history, and in the incident and citizen report lists. No
+    citizen page, message or endpoint carries it.
+  - **What it is not:** it is not a finding, and officials decide.
+  - **Existing incidents:** the two citizen incidents already open (TEST-2026-0103 and 0104) were
+    scored once on 1 Dec 2026.
+
+### D-083: A risk score on every incident (owner, 1 Dec 2026)
+- **What:** the risk score of D-082 now covers every incident, on one 0-100 scale, so one list can be
+  ordered by it. The rules are `risk-v2` in `rules/risk.yaml`.
+- **Satellite incidents:** an incident the weekly screen found is scored from what the screen saw:
+  - the change on two looks (+25) and radar agreeing (+10);
+  - the detector's confidence (up to +10);
+  - what changed: building or land fill +10, small structure or levelling +8, clearing +2 (often
+    seasonal);
+  - each later screen that still sees it (+2, at most +6), and too few seasonal looks (-5);
+  - its size and date against the cut-off, the zone, citizen reports of the place, and a permit or
+    authorised work.
+- **When it is scored:** when the screen makes the incident, again each time a later screen sees it
+  still there, and when a citizen reports the place.
+- **An unconfirmed boundary counts for less, for every incident:** where the zone is measured against an
+  OpenStreetMap outline or an estimate, 60% of the zone's points are taken back (inside the FTL -15,
+  buffer -12, watch ring -6). A change in the watch ring still counts for more than one outside.
+- **Confidence** also counts radar agreeing and a detection confidence of at least 0.75.
+- **The incident list:** ordered by state, then the highest risk first. The number on the right of
+  each row is the risk score with its band (it was the priority score), and a Risk filter
+  (High/Medium/Low) sits with the other filters. The priority score (section 6.4) is still stored on
+  each incident, but is no longer shown in the list.
+- **Every incident scored once:** all 83 incidents were scored once under `risk-v2` on 1 Dec 2026
+  (stage `rescored`, `risk.rescore_all`): 35 high, 46 medium, 2 low. A later rule version is rolled
+  out the same way. Migration 0023 adds the stages `detected`, `seen_again` and `rescored`.
+
+### D-084: What changed, highlighted, on incidents the screen found (owner, 1 Dec 2026)
+- **What:** an incident the weekly screen found opens with a "What changed" panel, at the top of its page.
+- **What the panel shows:**
+  - **Land cover before and after:** for example Water to Bare ground, with what that means in plain words.
+  - **How much:** the area, and whether the change is growing.
+  - **Where:** the zone, marked when the boundary is an estimate.
+  - **When:** between the last clear look and the first changed look, and how far apart they are.
+  - **Whether it stayed:** the looks in a row it was seen on, the latest one, and the later weekly
+    screens that saw it again.
+  - **What saw it:** Sentinel-2 optical, radar agreeing, or built-up seen without the radar check, and
+    the detector's confidence.
+  - **The images:** before and after, with the change outlined in yellow. A swipe slider (the default)
+    or side by side, and "Zoom in on the change" (on by default). The images are centred on the change
+    (`chips.window_for`), so a 2.6x zoom brings it up close, with the 10 m pixels shown as they are.
+- **Where the before and after come from:** the screen's own transition rules
+  (`detect_rules.yaml` `transitions`).
+  - **Land fill:** water to bare ground, or to built-up when flagged `water_to_built`.
+  - **Clearing:** vegetation to bare ground.
+  - **Levelling:** scrub or grass to bare ground.
+  - **Building:** vegetation or bare ground to built-up.
+- **In the list:** each incident's row shows the before and after land cover beside what changed.
+- **Citizen incidents:** they keep their satellite review panel and have no "What changed" block.
+- **What it is not:** every figure is the screen's own. It describes physical change only; officials
+  decide what it means.
+
+### D-085: The Map by incident; citizen report incidents cleared again (owner, 1 Dec 2026)
+- **Map colours:** the Map page colours each location by whether it has an open incident (undecided,
+  or confirmed and being acted on).
+  - **Red, and drawn larger:** at least one open incident.
+  - **Green:** none.
+  - **The legend:** names both colours with their counts.
+  - **Names:** still appear only on hover (D-078).
+  - **The count:** the locations list (`GET /assets`) gives `open_incidents` for each place, counted
+    with the person's own access to incidents (D-067). A district officer's map counts only their
+    area.
+- **Citizen report incidents removed:** at the owner's request, as on 30 Nov (D-076), every citizen
+  report on the live stack was removed so the owner can file new ones later.
+  - **What went:** the two WhatsApp test reports (GGR-P797-RJVD and GGR-BKHK-E9BX), their incidents
+    TEST-2026-0103 and 0104, and their two reported places (136, 137). With them went everything they
+    made:
+    - candidates, records checks and boundaries;
+    - satellite reviews and looks, image series, risk scores and notes;
+    - the field visit assignment and the sharper-image request;
+    - notices and deliveries, and the WhatsApp conversations.
+  - **How:** one transaction, with the delete guards off only inside it. It is recorded in the audit
+    log as `citizen.reports_removed`, and the chain still verifies (4,227 rows).
+  - **Backup:** `backups/before-citizen-purge-2026-12-01.dump`.
+  - **What stays:** the citizen report page, the WhatsApp intake and its simulator, so new reports open
+    new citizen incidents.
+
 ## Errors and gaps found in CONTEXT.md
 
 ### E-001: `boundaries` is append-only but has `valid_to` (section 7, invariant 12)

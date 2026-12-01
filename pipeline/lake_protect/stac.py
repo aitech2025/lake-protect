@@ -85,13 +85,20 @@ def _item_to_scene(item: dict) -> Scene:
     )
 
 
-def search_items(bbox_ll: tuple[float, float, float, float], start: dt.date, as_of: dt.date) -> list[dict]:
-    """Raw STAC items, cached per query so repeat runs work offline. Range ends at as_of."""
-    cfg = rules()["sentinel2"]
-    key = f"{cfg['collection']}_{'_'.join(f'{v:.4f}' for v in bbox_ll)}_{start}_{as_of}"
-    path = cache_dir() / "stac" / f"{key}.json"
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+# A catalogue page: 100 items, not the default 10, so years of looks come in a few requests (D-082).
+PAGE = 100
+# Looks newer than the start of the month before last are asked for every time: the catalogue may still
+# be adding them. Older ones are settled and kept on disk, so a repeat search only fetches the recent part.
+LIVE_MONTHS = 2
+
+
+def settled_until(today: dt.date) -> dt.date:
+    """The last day of the settled past: the end of the month LIVE_MONTHS before this one."""
+    y, m = divmod(today.year * 12 + today.month - 1 - (LIVE_MONTHS - 1), 12)
+    return dt.date(y, m + 1, 1) - dt.timedelta(days=1)
+
+
+def _search(cfg: dict, bbox_ll, start: dt.date, as_of: dt.date) -> list[dict]:
     import pystac_client
 
     client = pystac_client.Client.open(cfg["stac_url"])
@@ -101,12 +108,30 @@ def search_items(bbox_ll: tuple[float, float, float, float], start: dt.date, as_
         datetime=[dt.datetime.combine(start, dt.time(0), tzinfo=dt.timezone.utc), end_of_day(as_of)],
         query={"eo:cloud_cover": {"lte": cfg["max_scene_cloud_pct"]}},
         max_items=5000,
+        limit=PAGE,
     )
-    items = [i.to_dict() for i in search.items()]
-    # Only cache a query whose window is fully in the past, so a later run still sees new scenes.
-    if as_of < dt.date.today():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(items), encoding="utf-8")
+    return [i.to_dict() for i in search.items()]
+
+
+def _cached(cfg: dict, bbox_ll, start: dt.date, end: dt.date) -> list[dict]:
+    key = f"{cfg['collection']}_{'_'.join(f'{v:.4f}' for v in bbox_ll)}_{start}_{end}"
+    path = cache_dir() / "stac" / f"{key}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    items = _search(cfg, bbox_ll, start, end)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(items), encoding="utf-8")
+    return items
+
+
+def search_items(bbox_ll: tuple[float, float, float, float], start: dt.date, as_of: dt.date) -> list[dict]:
+    """Raw STAC items over a range ending at as_of. The settled past is cached on disk (repeat runs work
+    offline); the recent months are asked for each time, so a run still sees new scenes."""
+    cfg = rules()["sentinel2"]
+    cut = min(as_of, settled_until(dt.date.today()))
+    items = _cached(cfg, bbox_ll, start, cut) if start <= cut else []
+    if as_of > cut:
+        items += _search(cfg, bbox_ll, max(start, cut + dt.timedelta(days=1)), as_of)
     return items
 
 

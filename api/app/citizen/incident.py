@@ -198,6 +198,9 @@ def record(db: Session, review: SatelliteReview, result: dict, at: dt.datetime, 
     chain.record(db, actor_id=None, action="citizen.satellite_review", entity="alert", entity_id=alert.id, at=at,
                  details={"result": review.result, "source": review.source, "after_date": str(review.after_date) if review.after_date else None,
                           "change_area_sq_m": float(review.change_area_sq_m) if review.change_area_sq_m is not None else None})
+    from app.services import risk
+
+    risk.assess(db, alert, at, "satellite_checked")  # the score with the satellite's answer (D-082)
     date = review.first_changed_at if review.result == "change_found" else review.after_date
     when = {lang: date.strftime("%d %b %Y") for lang in texts.LANGS} if date else {lang: "" for lang in texts.LANGS}
     for report in service.open_reports_of(db, alert.id):
@@ -218,7 +221,7 @@ def request_look(db: Session, alert: Alert, user, look_date: dt.date | None, at:
     if look_date is not None and not (EARLIEST_LOOK <= look_date <= at.date()):
         raise ValueError(f"Choose a date between {EARLIEST_LOOK:%d %b %Y} and today")
     review = SatelliteReview(alert_id=alert.id, kind="requested", requested_by=user.id, look_date=look_date, status="pending",
-                             source="sentinel-2", requested_at=at, scenes=[], attempts=0, is_demo=False)
+                             source="sentinel-2", requested_at=at, scenes=[], attempts=0, is_demo=alert.is_demo)
     db.add(review)
     db.flush()
     chain.record(db, actor_id=user.id, action="incident.satellite_look_requested", entity="alert", entity_id=alert.id, at=at,
@@ -231,12 +234,18 @@ def failed(db: Session, review: SatelliteReview, detail: str, at: dt.datetime) -
     review.detail = detail[:500]
     if review.attempts >= MAX_ATTEMPTS:
         review.status, review.done_at = "failed", at
+        if review.kind == "automatic":
+            from app.services import risk
+
+            db.flush()
+            risk.assess(db, db.get(Alert, review.alert_id), at, "satellite_checked")  # the check could not be done (D-082)
     chain.record(db, actor_id=None, action="citizen.satellite_review_failed", entity="alert", entity_id=review.alert_id, at=at,
                  details={"attempts": review.attempts, "detail": detail[:200]})
 
 
 def pending(db: Session, limit: int = 20) -> list[SatelliteReview]:
-    return list(db.scalars(select(SatelliteReview).where(SatelliteReview.status == "pending", SatelliteReview.is_demo.is_(False))
+    # A WhatsApp test incident is reviewed too: the satellite images are real (D-077, D-082).
+    return list(db.scalars(select(SatelliteReview).where(SatelliteReview.status == "pending")
                            .order_by(SatelliteReview.requested_at).limit(limit)))
 
 

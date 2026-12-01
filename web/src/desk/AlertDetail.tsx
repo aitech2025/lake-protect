@@ -8,6 +8,8 @@ import { AuthImage, BoundarySeal, LineSwatch, StatePill, useAsync, usePageTitle 
 import { NavigateTo } from "../components/Navigate";
 import { ImageSeriesPanel } from "./ImageSeries";
 import { IncidentThread } from "./IncidentThread";
+import { RiskPanel, RiskPill } from "./RiskPanel";
+import { WhatChanged } from "./WhatChanged";
 import { Segmented } from "../components/Segmented";
 import { DatedBracket } from "../components/DatedBracket";
 import { MapView } from "../components/MapView";
@@ -94,6 +96,7 @@ export function AlertDetail() {
           <h1 style={{ marginTop: "0.35rem" }}>{assetName}</h1>
           <div className="sub">
             <StatePill state={a.state} />
+            <RiskPill score={a.risk?.score} band={a.risk?.band} />
             {a.resolution && <span data-testid="resolution">{t(`resolution.${a.resolution}`)}</span>}
             <span className="change-type" data-testid="change-type">{t(`change.${cand.change_type}`)}</span>
             <span>{t("queue.acres", { acres: a.area_acres })}</span>
@@ -117,6 +120,8 @@ export function AlertDetail() {
 
       <div className="detail">
         <section className="panel detail-decision" aria-labelledby="next-step-title">
+          {/* The risk score first (D-082): what the evidence says before anyone reviews. */}
+          <RiskPanel risk={a.risk} />
           <h2 id="next-step-title" className="title-s">{t("detail.actions_title")}</h2>
           <Actions alert={a} onDone={reload} />
           {a.officer && <CitizenSide a={a} onDone={reload} />}
@@ -124,9 +129,11 @@ export function AlertDetail() {
         </section>
 
         <div className="detail-evidence">
+          {/* An incident the screen found: what changed, highlighted, before anything else (D-084). */}
+          <WhatChanged a={a} />
           {cand.has_image_pair ? (
             <>
-              <div className="pair" data-testid="image-pair">
+              {!a.what_changed?.has_images && <div className="pair" data-testid="image-pair">
                 <figure>
                   <AuthImage frame path={`/alerts/${a.id}/chips/before`} alt={`${t("detail.before")}, ${fmtDate(a.satellite_review?.before_date ?? cand.last_clear_at, lang)}`} />
                   <figcaption><b>{t("detail.before")}</b><span>{fmtDate(a.satellite_review?.before_date ?? cand.last_clear_at, lang)}</span></figcaption>
@@ -135,7 +142,7 @@ export function AlertDetail() {
                   <AuthImage frame path={`/alerts/${a.id}/chips/after`} alt={`${t("detail.after")}, ${fmtDate(a.satellite_review?.after_date ?? cand.first_changed_at, lang)}`} />
                   <figcaption><b>{t("detail.after")}</b><span>{fmtDate(a.satellite_review?.after_date ?? cand.first_changed_at, lang)}</span></figcaption>
                 </figure>
-              </div>
+              </div>}
               <div className="img-legend">
                 <span><LineSwatch colour="#46a0ff" />{isParcel ? t("zone_parcel.inside_ftl") : t("zone.inside_ftl")}</span>
                 {!isParcel && <span><LineSwatch colour="#e6463c" dash="4 3" />{t("zone.buffer")}</span>}

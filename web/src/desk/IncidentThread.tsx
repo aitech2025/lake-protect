@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowRight, Bell, CheckCheck, CircleDot, ClipboardCheck, FilePlus2, FileText, Footprints, Gavel, Images, MapPin,
+  ArrowRight, Bell, CheckCheck, CircleDot, ClipboardCheck, FilePlus2, FileText, Footprints, Gauge, Gavel, Images, MapPin,
   MessageSquareText, Satellite, Send, ShieldCheck, StickyNote, ZoomIn, type LucideIcon,
 } from "lucide-react";
 import { fmtDate } from "../api";
@@ -64,6 +64,9 @@ function describe(e: any, t: (k: string, o?: any) => string, lang: string): Omit
       return { icon: Images, tone: "sat", title: t("timeline.incident.image_series_failed"), who: null };
     case "imagery.requested":
       return { icon: ZoomIn, tone: "sat", title: t("thread.closeup_ordered"), who: by, note: d.note, quote: true };
+    case "incident.risk_scored":
+      return { icon: Gauge, tone: "plain", title: t("thread.risk", { score: Math.round(d.score), band: t(`risk.band.${d.band}`), level: t(`risk.level.${d.confidence}`) }),
+        who: null, note: t(`risk.stage_short.${d.stage}`) };
     case "evidence.generated":
       return { icon: ShieldCheck, tone: "plain", title: t("thread.evidence"), who: by };
     case "incident.legal_records_attached":

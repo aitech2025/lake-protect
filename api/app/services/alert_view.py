@@ -42,6 +42,25 @@ CHANGE_LABEL = {
     "water_loss": "Water loss",
     "other": "Other change",
 }
+# What the ground was and became, from the screen's own transition rules (pipeline detect_rules.yaml,
+# "transitions"): each change type is one or two land-cover changes (D-084).
+COVER_CHANGE = {
+    "soil_fill": ("water", "bare"),
+    "clearing": ("vegetation", "bare"),
+    "levelling": ("scrub", "bare"),
+    "building": ("vegetation_or_bare", "built"),
+    "small_structure": (None, "built"),
+    "water_loss": ("water", "land"),
+}
+
+
+def cover_change(change_type: str | None, flags: list[str] | None) -> tuple[str | None, str | None]:
+    """The land cover before and after a change the screen found."""
+    if change_type == "soil_fill" and "water_to_built" in (flags or []):
+        return "water", "built"
+    return COVER_CHANGE.get(change_type or "", (None, None))
+
+
 ZONE_LABEL = {
     "inside_ftl": "inside the boundary",
     "buffer": "in the buffer zone",
@@ -67,7 +86,8 @@ SELECT al.id, al.code, al.state::text AS state, al.resolution, al.closed_at, al.
        sr.status AS review_status, sr.result AS review_result, sr.after_date AS review_after_date,
        sr.first_changed_at AS review_first_changed, sr.change_area_sq_m AS review_change_area, sr.source AS review_source,
        (SELECT count(*) FROM citizen_reports r2 WHERE r2.alert_id = al.id) AS citizen_reports,
-       fo.field_officer_id, fo.field_officer
+       fo.field_officer_id, fo.field_officer,
+       rk.score AS risk_score, rk.band AS risk_band, rk.confidence AS risk_confidence
 FROM alerts al
 JOIN candidates c ON c.id = al.candidate_id
 JOIN assets a ON a.id = c.asset_id
@@ -76,13 +96,14 @@ LEFT JOIN satellite_reviews sr ON sr.alert_id = al.id AND sr.kind = 'automatic'
 LEFT JOIN LATERAL (SELECT * FROM legal_checks l WHERE l.candidate_id = c.id ORDER BY l.id DESC LIMIT 1) lc ON true
 LEFT JOIN LATERAL (SELECT ia.field_officer_id, u.name AS field_officer FROM incident_assignments ia JOIN users u ON u.id = ia.field_officer_id
                    WHERE ia.alert_id = al.id ORDER BY ia.id DESC LIMIT 1) fo ON true
+LEFT JOIN LATERAL (SELECT r.score, r.band, r.confidence FROM risk_assessments r WHERE r.alert_id = al.id ORDER BY r.id DESC LIMIT 1) rk ON true
 WHERE (CAST(:alert_id AS bigint) IS NULL OR al.id = CAST(:alert_id AS bigint))
   AND {scope}
   AND (CAST(:asset_id AS bigint) IS NULL OR a.id = CAST(:asset_id AS bigint))
   AND (CAST(:include_demo AS boolean) OR NOT al.is_demo)
 ORDER BY CASE al.state WHEN 'OPEN' THEN 0 WHEN 'FIELD_REPORTED' THEN 1 WHEN 'RECOMMENDED' THEN 2 WHEN 'UNDER_REVIEW' THEN 3
                        WHEN 'FIELD_VISIT' THEN 4 WHEN 'CONFIRMED' THEN 5 WHEN 'DISMISSED' THEN 6 ELSE 7 END,
-         al.priority_score DESC NULLS LAST, al.id DESC
+         rk.score DESC NULLS LAST, al.priority_score DESC NULLS LAST, al.id DESC
 """
 
 
@@ -128,7 +149,7 @@ def citizen_summary(row: dict) -> tuple[str, str]:
 
 def _row_out(row: dict) -> dict:
     out = dict(row)
-    for k in ("priority_score", "area_sq_m", "confidence", "review_change_area"):
+    for k in ("priority_score", "area_sq_m", "confidence", "review_change_area", "risk_score"):
         out[k] = float(out[k]) if out.get(k) is not None else None
     out["mode"] = rules.mode_for_cohort(row["cohort"]).value
     out["area_acres"] = round(out["area_sq_m"] / 4046.86, 2) if out["area_sq_m"] else None
@@ -140,6 +161,7 @@ def _row_out(row: dict) -> dict:
     out["court_matter"] = row["legal_verdict"] == "HOLD_LEGAL"
     out["boundary_confirmed"] = bool(row["checked_boundary_status"]) and rules.is_confirmed_status(row["checked_boundary_status"])
     out["permit_conflict"] = "permit_conflict" in (row["flags"] or [])
+    out["cover_before"], out["cover_after"] = (None, None) if row.get("origin") == "citizen" else cover_change(row["change_type"], row["flags"])
     return out
 
 
@@ -213,6 +235,38 @@ def get_visible(db: Session, alert_id: int) -> Alert:
 
 def _iso(v):
     return v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v
+
+
+def _what_changed(db: Session, alert: Alert, cand: Candidate, observations, check) -> dict:
+    """What changed at the place, in the officials' terms (D-084): the land cover before and after, how
+    much, where, between which looks, and how long it has stayed. Each figure is the screen's own."""
+    before, after = cover_change(cand.change_type, cand.flags)
+    days = sorted({o.acquired_at.date() for o in observations})
+    changed_looks = [d for d in days if d >= cand.first_changed_at]
+    rechecks = db.execute(text("SELECT count(*), max(at) FROM audit_log WHERE entity = 'alert' AND entity_id = :i AND action = 'recheck.persisting'"),
+                          {"i": str(alert.id)}).one()
+    area = float(cand.area_sq_m)
+    return {
+        "change_type": cand.change_type, "cover_before": before, "cover_after": after,
+        "area_sq_m": round(area), "area_acres": round(area / 4046.86, 2),
+        "growth_pct": round(100 * float(cand.area_growth)) if cand.area_growth is not None else None,
+        "last_clear_at": _iso(cand.last_clear_at), "first_changed_at": _iso(cand.first_changed_at),
+        "latest_look_at": _iso(changed_looks[-1]) if changed_looks else None,
+        "window_days": (cand.first_changed_at - cand.last_clear_at).days if cand.last_clear_at else None,
+        "looks_changed": len(changed_looks),
+        "seen_again": int(rechecks[0] or 0), "last_seen_again_at": _iso(rechecks[1]),
+        "zone": check.zone if check is not None else None,
+        "radar": cand.sensor_basis == "optical_and_radar",
+        "built_without_radar": "built_without_radar" in (cand.flags or []),
+        "detector_confidence": float(cand.confidence) if cand.confidence is not None else None,
+        "has_images": bool(cand.before_chip and cand.after_chip),
+    }
+
+
+def _risk(db: Session, alert_id: int) -> dict | None:
+    from app.services import risk
+
+    return risk.for_alert(db, alert_id)
 
 
 def _timeline(db: Session, alert: Alert, rows, users: dict) -> list[dict]:
@@ -453,6 +507,10 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
         ],
         "related": None if related is None else {"id": related.id, "code": related.code, "state": related.state, "resolution": related.resolution},
         "timeline": _timeline(db, alert, timeline, users),
+        # The risk score of every incident (D-082, D-083): officials only.
+        "risk": _risk(db, alert.id),
+        # What the screen saw change, for an incident it found (D-084).
+        "what_changed": None if alert.origin == "citizen" else _what_changed(db, alert, cand, observations, latest),
         "allowed_actions": lifecycle.allowed_actions(db, alert, user),
         "can": _can(db, alert, user),
         # What this person was sent about the incident and has not acknowledged yet, while it is

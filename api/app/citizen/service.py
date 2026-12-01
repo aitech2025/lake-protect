@@ -332,6 +332,9 @@ def place(db: Session, report: CitizenReport, lon: float, lat: float, placed_by:
     """Where the report is, and the incident it belongs to: an earlier report's, an open one nearby, or
     a new citizen incident with its satellite review (D-063)."""
     from app.citizen import incident
+    from app.services import risk
+
+    alert_made = None
     from app.notify import service as notify
 
     report.geom = WKTElement(f"POINT({lon} {lat})", srid=4326)
@@ -358,7 +361,7 @@ def place(db: Session, report: CitizenReport, lon: float, lat: float, placed_by:
                 add_event(db, report, "closed_incident_confirmed", status="CLOSED", note=texts.note("incident_confirmed"), at=at,
                           closed_reason="incident_confirmed", internal=f"Incident {alert.code} was already confirmed")
         else:
-            alert = incident.create(db, report, lon, lat, m, at)
+            alert = alert_made = incident.create(db, report, lon, lat, m, at)
             report.alert_id = alert.id
             if not m:
                 report.asset_id = db.scalar(text("SELECT c.asset_id FROM candidates c WHERE c.id = :c"), {"c": alert.candidate_id})
@@ -366,7 +369,11 @@ def place(db: Session, report: CitizenReport, lon: float, lat: float, placed_by:
             add_event(db, report, "case_opened", status="CHECKING", note=texts.note("case_opened"), at=at, actor=actor,
                       internal=f"Incident {alert.code} opened", send=send)
             incident.request(db, alert, report, lon, lat, at, send=send)
+            risk.assess(db, alert, at, "reported")  # at once, before the satellite check is back (D-082)
             notify.incident_opened(db, alert, at)
+    if report.alert_id and report.alert_id != getattr(alert_made, "id", None):
+        # A citizen reports an incident's place: its risk score is made again (D-082, D-083).
+        risk.assess(db, db.get(Alert, report.alert_id), at, "new_report")
     db.add(Signal(kind="citizen_report", asset_id=report.asset_id, geom=report.geom, received_at=at, ref=report.ref,
                   linked_alert_id=report.alert_id, is_demo=report.is_demo))
     db.flush()
@@ -555,7 +562,16 @@ def desk_row(db: Session, r: CitizenReport) -> dict:
         "updates": r.wants_updates, "phone_masked": sender.mask(r.reporter_phone), "has_name": bool(r.reporter_name),
         "source_ref": r.source_ref, "created_at": r.created_at.isoformat(), "updated_at": r.updated_at.isoformat(),
         "is_test": r.is_demo,  # made by the admin's WhatsApp simulator (D-070)
+        # The incident's risk score (D-082): the desk only, never the citizen's view.
+        **_risk_of(db, r.alert_id),
     }
+
+
+def _risk_of(db: Session, alert_id: int | None) -> dict:
+    from app.models import RiskAssessment
+
+    row = db.scalar(select(RiskAssessment).where(RiskAssessment.alert_id == alert_id).order_by(RiskAssessment.id.desc()).limit(1)) if alert_id else None
+    return {"risk_score": float(row.score) if row else None, "risk_band": row.band if row else None}
 
 
 def messages_of(db: Session, report_id: int) -> list[dict]:
