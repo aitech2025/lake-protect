@@ -45,3 +45,4 @@ reports/**/payloads.jsonl
 # Proposal PDFs carry personal contact details: keep them out of git
 /*.pdf
 pitch-deck/*.pdf
+backups/

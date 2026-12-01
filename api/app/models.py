@@ -851,3 +851,26 @@ class SatelliteSource(Base):
     added_at: Mapped[dt.datetime] = mapped_column(TZ)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     updated_at: Mapped[dt.datetime] = mapped_column(TZ)
+
+
+class ImageSeries(Base):
+    """The latest and past months of satellite images of a place, asked for by an official (migration 0021, D-074)."""
+
+    __tablename__ = "image_series"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"))
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"))
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    requested_at: Mapped[dt.datetime] = mapped_column(TZ)
+    months: Mapped[int] = mapped_column(Integer)
+    start_date: Mapped[dt.date] = mapped_column(Date)
+    end_date: Mapped[dt.date] = mapped_column(Date)
+    with_isro: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    done_at: Mapped[dt.datetime | None] = mapped_column(TZ)
+    frames: Mapped[list] = mapped_column(JSONB, default=list)
+    isro_scenes: Mapped[list] = mapped_column(JSONB, default=list)
+    detail: Mapped[str | None] = mapped_column(Text)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -26,7 +26,7 @@ export function Queue() {
   // The dashboard opens this list with its area and rule in the address (D-060): the server applies
   // them, and the state chips start at "all" so they hide nothing the number counted.
   const [params, setParams] = useSearchParams();
-  const linked = ["district", "mandal", "village", "state", "waiting", "week", "asset_id"].filter((k) => params.get(k) !== null);
+  const linked = ["district", "mandal", "village", "state", "origin", "waiting", "week", "asset_id"].filter((k) => params.get(k) !== null);
   const linkedQuery = linked.map((k) => `&${k}=${encodeURIComponent(params.get(k) ?? "")}`).join("");
   // The area is also what the District, Mandal and Village pickers show and set (D-069); the banner
   // lists only the overview's other rules.
@@ -111,7 +111,7 @@ export function Queue() {
         <p className="banner info linked-filter" data-testid="linked-filter">
           {t("queue.linked")}{" "}
           {rules.map((k, i) => (
-            <b key={k}>{i > 0 ? ", " : ""}{k === "waiting" ? t("dashboard.figure.waiting") : k === "state" ? (params.get(k) ?? "").split(",").map((x) => t(`state.${x}`)).join(", ") : k === "week" ? t("queue.linked_week", { week: params.get(k) }) : t("queue.linked_asset")}</b>
+            <b key={k}>{i > 0 ? ", " : ""}{k === "waiting" ? t("dashboard.figure.waiting") : k === "origin" ? t("queue.citizen") : k === "state" ? (params.get(k) ?? "").split(",").map((x) => t(`state.${x}`)).join(", ") : k === "week" ? t("queue.linked_week", { week: params.get(k) }) : t("queue.linked_asset")}</b>
           ))}
           <button className="btn quiet" onClick={clearRules} data-testid="linked-clear">{t("queue.linked_clear")}</button>
         </p>

@@ -675,6 +675,242 @@ and the field officer, one account each, each with its own permissions (D-067).
   senior officials, including `demo.analyst`, `demo.reviewer`, `demo.nodal`, `demo.legal` and
   `demo.auditor`, and no district or field officer. The load put it right.
 
+### D-073: Directions to every location and incident (owner, 29 Nov 2026)
+The owner asked that every asset and alert carry its location, so field officers, officers and the
+admin can navigate to it with Google Maps on a phone or the web.
+- **The point.** A location's point is a point on its current outline (`ST_PointOnSurface`), now in
+  every location's record (`lat`, `lon`). An incident's point is a point on the change, as before.
+  A citizen report's point is the citizen's pin.
+- **Where it shows.** Each location's page, each incident's page and each citizen report show the
+  coordinates, a copy button and **Directions**. The incident page also shows village, mandal and
+  district.
+- **Directions.** Google's universal Maps link
+  (`https://www.google.com/maps/dir/?api=1&destination=lat,lon`). On a phone it opens the Google
+  Maps app, on a computer the Maps website. Only the coordinates go to Google, and only when the
+  person taps it.
+
+### D-074: Image series on request, with ISRO's Bhoonidhi (owner, 29 Nov 2026)
+The owner asked that a reviewer of a citizen's incident can ask for the latest and 3 months of past
+satellite images of the place, which the platform fetches and shows: an ad hoc run on top of the
+weekly screen. The owner also asked to include Bhoonidhi (ISRO/NRSC) and holds an account. This is
+the explicit decision AGENTS.md requires before GeoGuard calls a government system.
+- **Who asks.** The officers working the incident (its district officer and the senior officials)
+  and the field officer on its visit. They choose 1 to 12 months (3 by default) and say why; any
+  incident can have a series, one at a time. The admin takes no step (D-067).
+- **Who answers.** The satellite worker (`lp review-reports`, the `reviewer` service). It now checks
+  every minute and needs internet.
+  - **Sentinel-2:** one true-colour picture for each look where at least 60% of the place is clear,
+    newest first.
+    - **Same stretch for every date:** reflectance 0 to 0.3, gamma 0.6, so dates compare like for like.
+    - **At least 1 km across:** a small reported place keeps its surroundings.
+    - **Cloudy looks are counted, not shown:** "no picture" is never read as "no change".
+  - **Bhoonidhi:** when the State's account is set up and the ISRO source (`isro_nrsc`) is on, it
+    lists the catalogue entries over the place in the same months.
+    - **Collections:** set in that source's collection field; LISS-IV MX70 of Resourcesat-2 and 2A
+      by default.
+    - **LISS-IV picture:** only when the officer ticks "also fetch", it downloads the newest online
+      LISS-IV product and makes a false-colour picture (near-infrared, red, green; LISS-IV has no
+      blue band) at 5 m.
+    - **Limits:** the client keeps its tokens, logs out, and waits on Bhoonidhi's limits (20
+      sign-ins an hour, 3 searches a second, 2 downloads a minute).
+- **No finding.** It detects nothing and tells no citizen. Officials compare the pictures, add a
+  note, and may add the place to the weekly watch (`POST /alerts/{id}/watch`, D-064).
+- **Where it shows.**
+  - **Incident page:** each series, newest first.
+  - **Location's Imagery timeline tab:** every series asked for on that location's incidents.
+  - **Incident timeline:** the request and the answer as steps.
+  - **Inbox:** the official who asked gets "Satellite images ready" (or "could not be fetched") when
+    the worker finishes.
+- **Records.** `image_series` (migration 0021).
+  - **Fixed once finished:** a finished series does not change, and no row is deleted.
+  - **Audit:** the request, the answer and each picture viewed are logged.
+  - **Failures:** a failed run is retried; it gives up after 3 attempts.
+- **The account.** `LP_BHOONIDHI_USER` and `LP_BHOONIDHI_PASSWORD` in `.env`, read by the API and
+  the reviewer. It is never stored in the database or shown.
+  - **Satellites page:** shows whether the account is set up, and has an audited "Test the
+    connection" that signs in, lists the collections and logs out.
+- **Checked live (30 Nov 2026), with the State's account.**
+  - **Download:** one LISS-IV MX70 L2 product is a 622 MB zip that took 84 s. It holds
+    BAND2/3/4.tif (UTM 44N, 5 m output from 5.8 m, 10-bit) and a `.meta` file whose
+    `CloudPercent` is "-NA-".
+  - **Picture reader:** works on the real product. Next to Sentinel-2 at the same lakes the same
+    week, LISS-IV is visibly sharper (buildings, tracks, shorelines) and lines up with the
+    outlines.
+  - **Footprint fix.** A catalogue entry's footprint is the product rectangle, but the picture is a
+    strip slanted inside it. Scenes are now chosen by that strip (`picture_footprint`, checked
+    against the real corners), so a 600 MB download is not spent on a scene that misses the place.
+  - **How often:** over 12 months each of the 99 lakes was in a LISS-IV picture on a median of
+    6 days (2 to 11), before clouds. Sentinel-2 passes every 5 days.
+  - **Decision:** LISS-IV stays a close-up for a reviewed incident, not the weekly screen.
+  - **Cloud check before download (owner, 30 Nov 2026).** Each product's free public preview
+    (about 160 m a pixel) is looked at over the place first. A pixel at least 70/255 in every band
+    counts as cloud, and so do its neighbours. Clear ground on these previews stays under about 45.
+    - **Order:** the newest of the 8 newest products that is at least 90% clear goes first, then
+      those at least 60% clear. Cloudy ones are never downloaded.
+    - **Shown:** the share is the picture's "clear" figure and a "Clear on preview" column in the
+      ISRO scenes table.
+    - **Checked:** on 15 Hyderabad previews from April to November 2026. 14 Nov is 100% clear and
+      22 Jul 0% (overcast); the speckled 2 Nov pass is 28–41% clear over the lakes.
+    - **The token is never sent to the preview site.**
+  - **Simulated natural colour (owner, 30 Nov 2026).** LISS-IV has no blue band.
+    - **Method:** red, green and blue are each a linear mix of its green, red and near-infrared
+      bands. The mix is fitted to the nearest clear Sentinel-2 look within 30 days, on the same
+      ground at 10 m, by a trimmed least-squares fit: the worst-fitting fifth of the pixels is set
+      aside, which keeps a change or a cloud from steering it. The Sentinel-2 pictures' fixed
+      stretch is then applied.
+    - **What comes from where:** only the colours come from Sentinel-2; every shape is LISS-IV's
+      own.
+    - **Labels:** the picture says "Natural colour, simulated", with the Sentinel-2 date.
+    - **Fallback:** with no clear reference, or a fit below R² 0.6, it falls back to false colour.
+    - **Checked:** the 14 Nov product fits R² 0.89–0.91 at Patancheru Cheruvu and 0.73–0.77 at
+      Gangaram Cheruvu.
+  - **Other collections:**
+    - The open catalogue has no Cartosat pictures; only the 30 m CartoDEM elevation product.
+    - NISAR S-band radar (about 6 m, every 5 to 6 days since July 2026) sees through cloud, and
+      EOS-04 FRS-1 (about 3 m) has only 7 dates. Both are left for a later decision.
+
+### D-075: Analysis and reports (owner, 29 Nov 2026)
+The owner asked for a separate section for data analysis and reporting, with graphs and charts,
+monthly and weekly filters, and reports.
+- **Where.** A new **Analysis** group in the menu holds **Analysis and reports** (`/analytics`) and
+  the monthly page. It is for the admin, senior officials and district officers (their own areas).
+- **Filters.** In the address, so a view can be refreshed or shared:
+  - the period (last 13 or 26 weeks, last 6 or 12 months, or chosen dates);
+  - weekly or monthly counting;
+  - district, mandal and village;
+  - lakes or other land.
+- **Figures.** Counted with the Overview's and monthly page's rules (`app/services/analytics.py`).
+  - **New incidents:** by origin. Incidents closed automatically are not counted.
+  - **Decisions:** confirmed and dismissed by the date decided, from the audit log, and the median
+    days to a decision.
+  - **Citizen reports:** by channel.
+  - **Clear looks:** the share of weekly looks that were clear.
+  - **Breakdowns:** by district, by what changed, and by state, with the locations that had the
+    most incidents.
+  - **Never counted:** simulator test records.
+- **Charts.** One axis each, the validated default categorical colours (blue, orange, aqua, yellow),
+  stepped separately for dark mode. Each chart has a legend, value labels, a hover readout and a
+  table view.
+- **Reports.** Every export is audited (`export.analytics`).
+  - **PDF:** totals, two charts, the breakdowns and the full period table.
+  - **CSV:** the period table and the breakdowns; it opens in Excel with Telugu names.
+
+### D-076: One map everywhere; citizen reports cleared (owner, 30 Nov 2026)
+- **Map.** Every map in the app is now the Overview's map (D-068): a street map on a globe, with
+  the Map/Satellite switch and the fit button. This covers Locations, Incidents, a location's page,
+  an incident's page, the registry, adding a location, reports and the public report page. The
+  Sentinel-2 tiles are the Satellite option, and the map falls back to them when there is no
+  internet. There is no longer a separate tile-only map.
+- **Citizen reports cleared.** At the owner's request, every citizen report on the live stack was
+  removed so the owner can file new ones later. The citizen report and WhatsApp features stay.
+  - **What went:** reports 1 and 2; their incidents LP-2026-0078 and TEST-2026-0102; their
+    candidates and records checks; their satellite reviews and notices; and the two "Reported
+    place" locations (131, 135) with their boundaries. Every WhatsApp conversation and message
+    went too.
+  - **Done once, by script, in one transaction.** The delete guards were off only inside it.
+  - **Audited.** The audit log keeps the history and records `citizen.reports_removed`; its
+    chain still verifies.
+  - **Backup:** a database copy from before the removal is in `backups/`, which git ignores.
+  - **Print:** the page.
+
+### D-077: Test incidents seen by area; reported places open; citizen figure; navigation counts (owner, 30 Nov 2026)
+The owner asked for four changes to the desk.
+- **"Open the location" works.** It is on a citizen report and on an incident page. It now opens a
+  place a citizen reported as well as a watched location. Before, a reported place gave "not found".
+  - **The location page:** marks the place "Place reported by a citizen", with its 50 m circle, its
+    incidents and its reports. It offers no "manage" link, because the place is not on the weekly
+    watch. The Locations list still holds only watched locations.
+- **WhatsApp test incidents are seen by area.** This replaces D-070's "admin only".
+  - **Who sees them:** the WhatsApp simulator's reports and incidents follow the normal area rule
+    (D-067). So a senior official and the district officer whose area holds the place see them,
+    still marked "WhatsApp test". A field officer sees them once assigned.
+  - **Counts:** they count in the lists, the navigation numbers and the Overview.
+  - **Notifications:** their officials are told in the inbox, marked as a test. This applies to new
+    events only; nothing is sent again for the earlier test incident TEST-2026-0103.
+  - **What stays the same:** the outside channels never send a test note (no SMS, WhatsApp or SMTP
+    email). The monthly bulletin, Analysis and Ask GeoGuard leave tests out.
+- **Overview.** In the Casework card, the "awaiting the senior official's approval" tile becomes
+  "reported by citizens, to decide".
+  - **What it counts:** incidents a citizen's report opened that are not yet decided.
+  - **Where it leads:** to those incidents (`/alerts?origin=citizen&state=…`).
+  - **What stays:** the stage bar and the table by area still show "awaiting approval".
+- **Navigation numbers.** Inbox, Incidents (Field visits for a field officer) and Citizen reports
+  each show a number, from `GET /nav/counts`.
+  - **Inbox:** notifications waiting for acknowledgement.
+  - **Incidents:** open incidents (undecided, or confirmed and being acted on).
+  - **Citizen reports:** reports not yet closed.
+  - **Access:** each is counted with its page's access rule. A zero shows quietly.
+
+### D-078: Faster satellite images in two views; an incident timeline; map names on hover (owner, 30 Nov 2026)
+- **Satellite images: latest and past months (D-074).** These now come in two views, both asked for
+  every time (the ISRO tick box is gone):
+  - **Standard view:** every clear Sentinel-2 look, 10 m.
+  - **Close-up:** the newest clear ISRO LISS-IV picture from Bhoonidhi, 5.8 m.
+- **Faster.**
+  - **Parallel reads:** the worker reads the looks in parallel (12 cloud layers, 6 pictures at a
+    time). On a cold cache, a 3-month request with 19 looks took 44 s for the standard view, against
+    110 s before.
+  - **Standard view first:** the worker sends the standard view the moment it is ready (status
+    `standard`). It then adds the close-up (`done` with `append`), which can wait on a large
+    download.
+  - **Shorter waits:** the worker checks for requests every 15 s instead of 60 s, and the page
+    every 5 s instead of 15 s.
+  - **Test incidents:** a WhatsApp test incident's request is answered too (D-077). Before, the
+    worker skipped it, so it never finished.
+- **Timeline.** The incident page shows its events as a thread, oldest first, with date, time and
+  who acted.
+  - **What it shows:** the citizen's report and each update sent to the citizen; who was notified
+    and who acknowledged; the review, the field visit and field report, the recommendation and
+    decision; satellite looks and images; and notes, with their text.
+  - **How much:** the last 8 events show, and the earlier ones are behind a button.
+  - **History:** the full history keeps every recorded step. It is now a dropdown, closed by
+    default.
+- **Map.** Every dot carries its location's name. On the Map page the name appears only while the
+  pointer is on the dot (or it has keyboard focus), and goes when the pointer leaves.
+
+### D-079: Timeline and images as tabs; a close-up even when the months asked are cloudy (owner, 30 Nov 2026)
+- **Tabs.** On an incident's page, the Timeline (D-078) and the satellite images are two tabs. The
+  Timeline is the default. The chosen tab is kept in the address (`?tab=images`), so it survives a
+  refresh or a shared link.
+- **Why there was no close-up:** an incident at Gandipet had one LISS-IV scene in the 3 months asked
+  (2 Nov 2026), and its preview showed cloud over the place. That was checked by eye on the preview:
+  real cloud. The 14 Nov scene's picture ends just west of the place. LISS-IV passes over a place only
+  a few times a year.
+- **What changed:**
+  - **The year before:** the close-up search now covers the months asked and the year before, in
+    pieces of 366 days at most (Bhoonidhi refuses a longer range). When no scene in the months asked
+    is clear, the newest clear one before them is downloaded and shown, marked "Newest clear, before
+    the months asked". For that place this is 4 Jun 2026, 100% clear on its preview.
+  - **Matched colours:** its colours are matched to a clear Sentinel-2 look within 30 days of its
+    date, which is searched for when none of the pictures shown is that close.
+  - **Quick look:** each scene in the months asked that is too cloudy to download now has a quick
+    look in the Close-up row. This is its preview around the place (about 160 m a pixel, about 13 km
+    across), brightened, with the place outlined. The official can see the cloud instead of only
+    reading "cloudy".
+  - **Scenes table:** it lists the scenes of the months asked and of the year before, with a column
+    saying which.
+
+### D-080: One command starts every service (owner, 1 Dec 2026)
+- **The command:** `docker compose up -d --build` starts db, api, notifier, web, the weekly screener
+  and the reviewer. The `screen` profile is gone. Only the browser tests keep a profile (`e2e`),
+  because they write test records.
+- **Restarts:** every service has `restart: unless-stopped`, so the app comes back by itself after a
+  crash or a Docker Desktop restart.
+- **The screener keeps its week:** after a restart it asks the app when the last screen finished
+  (`GET /pipeline/last-run`) and waits until 168 hours have passed. So a restart does not run an
+  extra screen. For a screen now: `docker compose run --rm screener lp screen`.
+- **Without internet:** the screener and reviewer log the failure and try again later; the desk
+  keeps working.
+
+### D-081: The field officer has the Overview (owner, 1 Dec 2026)
+- **The menu:** the Overview is in every persona's menu. For a field officer it comes after "My field
+  visits", which stays their home page.
+- **What it covers:** the API already scopes `/dashboard` to a field officer's assigned places
+  (D-067), so the figures and the map hold only those places.
+- **Links:** two links change for a field officer.
+  - The "locations watched" tile opens the Map, since they have no Locations page.
+  - The link to Analysis is hidden, since Analysis is for the other three roles.
+
 ## Errors and gaps found in CONTEXT.md
 
 ### E-001: `boundaries` is append-only but has `valid_to` (section 7, invariant 12)

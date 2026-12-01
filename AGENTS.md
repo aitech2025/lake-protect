@@ -40,6 +40,8 @@ languages.
 - Distinguish “not observed” or “no usable look” from “no change.”
 - Government-source integrations are templates only until a data-sharing agreement exists. Do not
   add scraping or call a government system without an explicit decision.
+  Exception by owner decision (D-074): ISRO's Bhoonidhi catalogue, searched and downloaded by the
+  satellite worker with the State's account from `.env`; never store or show its credentials.
 - Satellite source settings are managed in the app; detection thresholds remain in the versioned
   pipeline rules file.
 
@@ -48,7 +50,7 @@ languages.
 | Area | Location | Notes |
 |---|---|---|
 | React desk and public portal | `web/src/` | Vite, TypeScript, React Router, MapLibre, i18next. Pages are grouped under `desk/`, `bulletin/`, and `portal/`. |
-| Shared map | `web/src/components/MapView.tsx` | MapLibre layers, offline raster tiles, boundaries, and clickable pins. |
+| Shared map | `web/src/components/MapView.tsx` | One map everywhere (D-076): street map on a globe (`worldStyle.ts`), Sentinel-2 as the Satellite option and offline fallback, boundaries, clickable pins. |
 | Overview | `web/src/desk/Dashboard.tsx` and `dashboard.css` | State → district → mandal → village → asset drill-down; data from `/dashboard`. |
 | WhatsApp test UI | `web/src/desk/WhatsAppTest.tsx` and `whatsapp-test.css` | Admin-only local conversation simulator; API flag is off by default and simulated records are isolated. |
 | Locations | `web/src/desk/Assets.tsx` | Asset list, map, selected asset, boundary versions, and monitoring controls. |
@@ -62,8 +64,10 @@ languages.
 
 ## Local architecture
 
-Docker Compose runs PostgreSQL/PostGIS, FastAPI, a notifier worker and an nginx-served web app. The
-optional `screen` profile runs the satellite screener/reviewer and needs internet access. The desk
+Docker Compose runs PostgreSQL/PostGIS, FastAPI, a notifier worker, an nginx-served web app, the
+weekly satellite screener and the reviewer (citizen reviews and image series). One command starts
+them all: `docker compose up -d --build` (D-080). The screener and reviewer need internet access;
+only the browser tests (profile `e2e`) stay out of it. The desk
 uses local tiles and can run offline after setup; screening and satellite review need internet.
 Configuration is in `.env` (start from `.env.example`); never commit secrets. See `README.md` for
 the current PowerShell setup and ports.
@@ -106,9 +110,11 @@ needs a clear color-keyed legend. Current implementation work is in `Dashboard.t
 when extending these screens.
 
 The admin-only WhatsApp intake simulator is on by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, D-070). It
-creates records flagged `is_demo=true` and uses the actual WhatsApp conversation handler. The admin
-sees its reports and incidents marked "WhatsApp test"; keep them out of other people's lists,
-official notifications, the Overview and monthly totals.
+creates records flagged `is_demo=true` and uses the actual WhatsApp conversation handler. Since D-077
+its reports and incidents follow the normal area rule. They show, marked "WhatsApp test", in lists,
+location pages, navigation counts and the Overview, and their officials are told in the inbox. Keep
+them out of outside channels (SMS, WhatsApp, SMTP email), the monthly bulletin, Analysis and Ask
+GeoGuard.
 
 Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. Never give it a tool
 that writes, and never send it people's details (citizens, owners, claimants) or file contents.

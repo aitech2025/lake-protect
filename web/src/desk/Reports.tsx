@@ -8,6 +8,7 @@ import { isCasework, isFieldOfficer, useAuth } from "../auth";
 import { AuthImage, useAsync, usePageTitle } from "../components/Bits";
 import { notifyCountChanged } from "../components/Layout";
 import { MapView, type Pin } from "../components/MapView";
+import { NavigateTo } from "../components/Navigate";
 import { PageState, TableRegion } from "../components/PageState";
 
 /** Citizen reports on the desk (CONTEXT.md 17.8; DECISIONS.md D-062). */
@@ -249,9 +250,12 @@ export function ReportDetail() {
         </div>
         <aside>
           {r.lon !== null ? (
-            <div className="mapbox" style={{ height: 260 }}>
-              <MapView draft={[[r.lon, r.lat]]} fit={[r.lon - 0.004, r.lat - 0.003, r.lon + 0.004, r.lat + 0.003]} />
-            </div>
+            <>
+              <div className="mapbox" style={{ height: 260 }}>
+                <MapView draft={[[r.lon, r.lat]]} fit={[r.lon - 0.004, r.lat - 0.003, r.lon + 0.004, r.lat + 0.003]} />
+              </div>
+              <NavigateTo lat={r.lat} lon={r.lon} testId="report-navigate" />
+            </>
           ) : !isCasework(user) ? (
             <p className="note">{t("reports.place_officers")}</p>
           ) : (

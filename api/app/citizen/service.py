@@ -316,8 +316,7 @@ def submit(
         db.flush()
         from app.notify import service as notify
 
-        if not report.is_demo:
-            notify.citizen_report(db, report, at)  # the admin places it
+        notify.citizen_report(db, report, at)  # the admin places it (a WhatsApp test too, marked, in the desk only: D-077)
     else:
         place(db, report, lon, lat, placed_by, at, send=send)
     chain.record(db, actor_id=entered_by.id if entered_by else None, action="citizen.report_received", entity="citizen_report",
@@ -353,8 +352,7 @@ def place(db: Session, report: CitizenReport, lon: float, lat: float, placed_by:
             report.alert_id = existing
             add_event(db, report, "linked_incident", status="CHECKING", note=texts.note("linked_incident", place=place_name(db, report)),
                       at=at, send=send, actor=actor)
-            if not report.is_demo:
-                notify.citizen_report(db, report, at)  # for information: the incident already has its officials
+            notify.citizen_report(db, report, at)  # for information: the incident already has its officials
             alert = db.get(Alert, existing)
             if alert.state == "CONFIRMED":
                 add_event(db, report, "closed_incident_confirmed", status="CLOSED", note=texts.note("incident_confirmed"), at=at,
@@ -368,8 +366,7 @@ def place(db: Session, report: CitizenReport, lon: float, lat: float, placed_by:
             add_event(db, report, "case_opened", status="CHECKING", note=texts.note("case_opened"), at=at, actor=actor,
                       internal=f"Incident {alert.code} opened", send=send)
             incident.request(db, alert, report, lon, lat, at, send=send)
-            if not report.is_demo:
-                notify.incident_opened(db, alert, at)
+            notify.incident_opened(db, alert, at)
     db.add(Signal(kind="citizen_report", asset_id=report.asset_id, geom=report.geom, received_at=at, ref=report.ref,
                   linked_alert_id=report.alert_id, is_demo=report.is_demo))
     db.flush()

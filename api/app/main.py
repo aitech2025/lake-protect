@@ -18,10 +18,12 @@ from app.routers import (
     auth,
     bulletins,
     candidates,
+    analytics,
     citizen,
     copilot,
     dashboard,
     documents,
+    nav,
     notifications,
     pipeline,
     records,
@@ -34,7 +36,7 @@ from app.routers import (
 
 app = FastAPI(title="GeoGuard API", version="0.1.0")
 for module in (auth, assets, candidates, pipeline, alerts, records, sources, documents, audit, users, tiles, bulletins, notifications, dashboard,
-               citizen, reports, satellites, copilot):
+               citizen, reports, satellites, copilot, analytics, nav):
     app.include_router(module.router)
 app.include_router(platform_router.router)
 app.include_router(intelligence_router.router)

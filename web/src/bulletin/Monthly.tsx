@@ -37,7 +37,7 @@ export function Monthly() {
   const { data, error, status, loading, reload } = useAsync(() => api<any>(`/bulletins/${month}`), [month]);
   usePageTitle(t("monthly.title", { month: monthName(month, lang) }));
   const nav = useNavigate();
-  // The reader's locations, this month's new incidents, and those waiting (D-070): the same world map as the Overview.
+  // The reader's locations, this month's new incidents, and those waiting (D-070): the same map as the Overview.
   const pins: Pin[] = useMemo(() => {
     if (!data) return [];
     const name = (a: any) => (lang === "te" && a.name_te ? a.name_te : a.name);
@@ -93,7 +93,7 @@ export function Monthly() {
           </div>
           <div className="monthly-grid">
             <figure className="monthly-map">
-              <div className="mapbox monthly-mapbox"><MapView pins={pins} world printable testId="monthly-map" /></div>
+              <div className="mapbox monthly-mapbox"><MapView pins={pins} printable testId="monthly-map" /></div>
               <figcaption className="monthly-legend" aria-label={t("monthly.map_legend_label")}>
                 <span><i className="legend-dot" style={{ background: COLOUR.lake }} />{t("monthly.legend_water")}</span>
                 <span><i className="legend-dot" style={{ background: COLOUR.land }} />{t("monthly.legend_land")}</span>

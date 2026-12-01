@@ -171,10 +171,11 @@ def _sql(user: User | None) -> str:
 
 
 def list_alerts(db: Session, *, state=None, change_type=None, cohort=None, asset_id=None, district=None, mandal=None,
-                village=None, waiting: bool = False, new_in_week: str | None = None, now: dt.datetime | None = None,
+                village=None, origin: str | None = None, waiting: bool = False, new_in_week: str | None = None, now: dt.datetime | None = None,
                 user: User | None = None, include_tests: bool = False) -> list[dict]:
     """The incidents, filtered to what `user` may see (all of them when no user is given, for internal use)."""
-    # WhatsApp simulator incidents (is_demo) are listed only when asked: for the admin who made them (D-070).
+    # WhatsApp simulator incidents (is_demo) are listed only when asked: the desk shows them to everyone whose
+    # area holds them, marked as tests (D-077); Ask GeoGuard and the published figures leave them out.
     rows = db.execute(text(_sql(user)), {"alert_id": None, "asset_id": asset_id, "include_demo": include_tests}).mappings().all()
     out = [_row_out(dict(r)) for r in rows]
     if state:
@@ -183,6 +184,8 @@ def list_alerts(db: Session, *, state=None, change_type=None, cohort=None, asset
         out = [r for r in out if r["change_type"] in set(change_type.split(","))]
     if cohort:
         out = [r for r in out if r["cohort"] in set(cohort.split(","))]
+    if origin:
+        out = [r for r in out if r["origin"] in set(origin.split(","))]
     if any(v is not None for v in (district, mandal, village)):
         out = [r for r in out if in_area(r, district, mandal, village)]
     if waiting:
@@ -210,6 +213,36 @@ def get_visible(db: Session, alert_id: int) -> Alert:
 
 def _iso(v):
     return v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v
+
+
+def _timeline(db: Session, alert: Alert, rows, users: dict) -> list[dict]:
+    """The incident's events, oldest first (D-078): its audit trail, and what each citizen report on it
+    said and what the citizen was told. A note carries its text; a notification, who was told."""
+    from app.models import CitizenReport, CitizenReportEvent, IncidentNote
+
+    def who(uid):
+        return (users[uid].name, users[uid].role) if uid in users else ("System", "system")
+
+    notes = {n.id: n.text for n in db.scalars(select(IncidentNote).where(IncidentNote.alert_id == alert.id))}
+    out = []
+    for t in rows:
+        details = dict(t["details"] or {})
+        if t["action"] == "incident.note" and details.get("note_id") in notes:
+            details["text"] = notes[details["note_id"]]
+        if isinstance(details.get("recipients"), list):
+            details["recipient_names"] = [users[i].name for i in details["recipients"] if i in users]
+        name, role = who(t["actor_id"])
+        out.append({"id": t["id"], "action": t["action"], "at": t["at"], "actor": name, "actor_role": role, "details": details})
+    for r in db.scalars(select(CitizenReport).where(CitizenReport.alert_id == alert.id).order_by(CitizenReport.id)):
+        for ev in db.scalars(select(CitizenReportEvent).where(CitizenReportEvent.report_id == r.id).order_by(CitizenReportEvent.id)):
+            name, role = who(ev.actor_id)
+            note = ev.public_note or {}
+            out.append({"id": f"report-{ev.id}", "action": f"report.{ev.kind}", "at": ev.at, "actor": name, "actor_role": role,
+                        "details": {"ref": r.ref, "report_id": r.id, "channel": r.channel, "status": ev.status,
+                                    "note": note.get("en"), "note_te": note.get("te"), "internal": ev.internal_note}})
+    # At the same moment, the citizen's report comes before the incident it opened.
+    out.sort(key=lambda e: (e["at"], e["action"] != "report.received", isinstance(e["id"], str), str(e["id"])))
+    return [{**e, "at": _iso(e["at"])} for e in out]
 
 
 def _citizen_block(db: Session, alert: Alert) -> dict | None:
@@ -389,6 +422,7 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
             "id": asset.id, "name": asset.name, "name_te": asset.name_te, "type": asset.type, "cohort": asset.cohort,
             "mode": rules.mode_for_cohort(asset.cohort).value, "baseline_date": _iso(asset.baseline_date),
             "survey_numbers": asset.survey_numbers, "is_demo": asset.is_demo,
+            "district": asset.district, "mandal": asset.mandal, "village": asset.village,
             "area_acres": float(asset.area_acres) if asset.area_acres is not None else None,
             "documents": int(documents or 0),
         },
@@ -418,11 +452,7 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
             for r in db.scalars(select(IncidentReview).where(IncidentReview.alert_id == alert.id).order_by(IncidentReview.id))
         ],
         "related": None if related is None else {"id": related.id, "code": related.code, "state": related.state, "resolution": related.resolution},
-        "timeline": [
-            {"id": t["id"], "action": t["action"], "at": _iso(t["at"]), "actor": users[t["actor_id"]].name if t["actor_id"] in users else "System",
-             "actor_role": users[t["actor_id"]].role if t["actor_id"] in users else "system", "details": t["details"]}
-            for t in timeline
-        ],
+        "timeline": _timeline(db, alert, timeline, users),
         "allowed_actions": lifecycle.allowed_actions(db, alert, user),
         "can": _can(db, alert, user),
         # What this person was sent about the incident and has not acknowledged yet, while it is

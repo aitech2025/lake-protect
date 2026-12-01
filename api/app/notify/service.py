@@ -95,8 +95,8 @@ def _asset_of(db: Session, alert: Alert) -> Asset:
 
 
 def incident_opened(db: Session, alert: Alert, at: dt.datetime | None = None) -> list[Notification]:
-    if alert.is_demo:
-        return []
+    # A WhatsApp test incident tells the same people, in the desk only: its note is marked is_demo, and the
+    # outside channels never send one (D-077).
     at = as_utc(at)
     asset = _asset_of(db, alert)
     officials = routing.officials_for(db, asset)
@@ -113,8 +113,6 @@ def incident_opened(db: Session, alert: Alert, at: dt.datetime | None = None) ->
 
 
 def incident_decided(db: Session, alert: Alert, actor: User, note_text: str | None, at: dt.datetime | None = None) -> list[Notification]:
-    if alert.is_demo:
-        return []
     at = as_utc(at)
     asset = _asset_of(db, alert)
     reviewers = db.scalars(select(User).join(IncidentReview, IncidentReview.reviewer_id == User.id)
@@ -135,7 +133,7 @@ def incident_decided(db: Session, alert: Alert, actor: User, note_text: str | No
 # The field visit and the two-step decision (D-067) -----------------------------------------------
 def _step_note(db: Session, people: list[User], kind: str, alert: Alert, at: dt.datetime, extra: dict,
                needs_ack: bool = False) -> list[Notification]:
-    if alert.is_demo or not people:
+    if not people:
         return []
     payload = {**messages.incident_payload(alert_view.row_for(db, alert.id)), **extra}
     out = [create(db, u, kind, payload, at=at, needs_ack=needs_ack, is_demo=alert.is_demo, alert_id=alert.id)
@@ -171,8 +169,6 @@ def returned(db: Session, alert: Alert, people: list[User], actor: User, what: s
 def satellite_review(db: Session, alert: Alert, at: dt.datetime | None = None, only: int | None = None) -> list[Notification]:
     """A citizen incident's satellite review is back (D-063): the people told about the incident hear the
     result. A look an official asked for goes to that official only (`only`, D-064)."""
-    if alert.is_demo:
-        return []
     at = as_utc(at)
     asset = _asset_of(db, alert)
     base = messages.incident_payload(alert_view.row_for(db, alert.id))
@@ -183,10 +179,21 @@ def satellite_review(db: Session, alert: Alert, at: dt.datetime | None = None, o
     return [create(db, u, "satellite_review", base, at=at, needs_ack=False, is_demo=alert.is_demo, alert_id=alert.id) for u in people.values()]
 
 
+def image_series_ready(db: Session, alert: Alert, series, at: dt.datetime | None = None) -> list[Notification]:
+    """The satellite images an official asked for are back, or could not be fetched (D-074): to that official."""
+    at = as_utc(at)
+    who = db.get(User, series.requested_by)
+    if who is None or not who.is_active:
+        return []
+    base = messages.incident_payload(alert_view.row_for(db, alert.id))
+    payload = {**base, "image_series": {"id": series.id, "status": series.status, "frames": len(series.frames or []),
+                                        "start": series.start_date.strftime("%d %b %Y"), "end": series.end_date.strftime("%d %b %Y"),
+                                        "detail": (series.detail or "")[:400]}}
+    return [create(db, who, "satellite_review", payload, at=at, needs_ack=False, is_demo=alert.is_demo, alert_id=alert.id)]
+
+
 def citizen_report(db: Session, report: CitizenReport, at: dt.datetime | None = None) -> list[Notification]:
     """A citizen's report: the area's officials and every admin. Duplicates of a report tell no one again."""
-    if report.is_demo:
-        return []
     from app.citizen import texts
 
     at = as_utc(at)

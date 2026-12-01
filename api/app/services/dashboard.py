@@ -44,7 +44,7 @@ _ASSETS = (
     LEFT JOIN LATERAL (
         SELECT ST_PointOnSurface(geom) AS p, status::text AS status FROM boundaries
         WHERE asset_id = a.id AND kind IN ('ftl', 'parcel') ORDER BY valid_from DESC, version DESC LIMIT 1) b ON true
-    WHERE a.is_demo = false AND {scope}
+    WHERE (a.is_demo = false OR a.type::text = 'reported_place') AND {scope}
     ORDER BY a.name
     """
 )
@@ -103,6 +103,8 @@ def _figures(assets: list[dict], incidents: list[dict], screens: dict, week: str
         "under_review": sum(1 for i in mine if i["state"] in ("UNDER_REVIEW", "FIELD_VISIT", "FIELD_REPORTED")),
         "field_visit": sum(1 for i in mine if i["state"] == "FIELD_VISIT"),
         "awaiting_approval": sum(1 for i in mine if i["state"] == "RECOMMENDED"),
+        # Incidents a citizen's report opened, still to be decided (D-077).
+        "citizen": sum(1 for i in mine if i["origin"] == "citizen" and i["state"] in UNDECIDED),
         "waiting": sum(1 for i in mine if is_waiting(i, now)),
         "confirmed": sum(1 for i in mine if i["state"] == "CONFIRMED"),
         "court_matters": sum(1 for i in mine if i["state"] in UNDECIDED and i["court_matter"]),
@@ -133,7 +135,8 @@ def overview(db: Session, user: User, *, district: str | None = None, mandal: st
     level = LEVELS[depth]
 
     every = [dict(r) for r in db.execute(text(_ASSETS.replace("{scope}", access.asset_sql(user, "a")))).mappings()]
-    incidents = alert_view.list_alerts(db, user=user)
+    # WhatsApp test incidents count in the desk's figures, as they show in its lists (D-077).
+    incidents = alert_view.list_alerts(db, user=user, include_tests=True)
     with_incidents = {i["asset_id"] for i in incidents}
     assets = [a for a in every if in_area(a, district, mandal, village) and (a["monitored"] or a["id"] in with_incidents)]
     weeks = sorted(db.scalars(_WEEKS, {"n": TREND_WEEKS}).all())

@@ -1,5 +1,5 @@
-"""D-070 and D-071: the registry's district, mandal and village filters; the WhatsApp simulator's
-incidents shown to the admin only; and Ask GeoGuard's search, scope, audit and set-up check."""
+"""D-070 and D-071: the registry's district, mandal and village filters, and Ask GeoGuard's search,
+scope, audit and set-up check. (Who sees the WhatsApp simulator's incidents: test_nav_counts_and_tests, D-077.)"""
 import datetime as dt
 import json
 from types import SimpleNamespace
@@ -28,16 +28,6 @@ def test_registry_lists_filter_by_district_mandal_and_village(db, client):
     row = next(x for x in client.get(url, headers=auth(team.senior)).json()["items"] if x["display_name"] == "Filter Lake A")
     assert (row["district"], row["mandal"], row["village"]) == (TEST_DISTRICT, "Mandal One", "Village X")
     assert client.get("/api/v1/platform/candidate-assets?district=Nowhere", headers=auth(team.senior)).json()["items"] == []
-
-
-def test_simulator_incidents_are_shown_to_the_admin_only(db, client):
-    team = Team(db)
-    real = ingest(db, make_asset(db))[1]
-    test = ingest(db, make_asset(db, is_demo=True))[1]
-    assert test.is_demo
-    admin = {x["id"] for x in client.get("/alerts", headers=auth(team.admin)).json()["items"]}
-    senior = {x["id"] for x in client.get("/alerts", headers=auth(team.senior)).json()["items"]}
-    assert {real.id, test.id} <= admin and real.id in senior and test.id not in senior
 
 
 def _plan(**kw) -> dict:

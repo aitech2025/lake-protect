@@ -48,6 +48,49 @@ function toBody(f: Form, creating: boolean) {
   return body;
 }
 
+type BhoonidhiStatus = { configured: boolean; user: string | null; url: string; source_on: boolean; collections: string[]; collections_from: "source" | "default" };
+
+/** ISRO's Bhoonidhi catalogue (D-074): whether the State's account is set up, and a sign-in check. */
+function BhoonidhiPanel({ admin }: { admin: boolean }) {
+  const { t } = useTranslation();
+  const { data } = useAsync(() => api<BhoonidhiStatus>("/satellites/bhoonidhi"), []);
+  const [test, setTest] = useState<{ ok: boolean; collections: string[]; error: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      setTest(await api("/satellites/bhoonidhi/test", { method: "POST" }));
+    } catch (e) {
+      setTest({ ok: false, collections: [], error: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel bhoonidhi" data-testid="bhoonidhi">
+      <div className="person-head">
+        <h2 className="title-s">{t("sat.bhoonidhi.title")}</h2>
+        <span className={`pill ${data.configured && data.source_on ? "ok" : "review"}`}>
+          {!data.configured ? t("sat.bhoonidhi.not_set") : !data.source_on ? t("sat.bhoonidhi.source_off") : t("sat.bhoonidhi.set", { user: data.user })}
+        </span>
+      </div>
+      <p className="small">{t("sat.bhoonidhi.lede")}</p>
+      <p className="small muted">{t(data.collections_from === "source" ? "sat.bhoonidhi.collections_source" : "sat.bhoonidhi.collections_default")} <code>{data.collections.join(", ")}</code></p>
+      {!data.configured && <p className="small muted">{t("sat.bhoonidhi.how")}</p>}
+      {admin && data.configured && (
+        <div className="form-actions">
+          <button type="button" className="btn secondary sm" disabled={busy} onClick={() => void run()} data-testid="bhoonidhi-test">{t("sat.bhoonidhi.test")}</button>
+          {test && <span className={test.ok ? "ok small" : "flag small"} role="status">{test.ok ? t("sat.bhoonidhi.ok", { n: test.collections.length }) : test.error}</span>}
+        </div>
+      )}
+      {test?.ok && test.collections.length > 0 && (
+        <details className="small"><summary>{t("sat.bhoonidhi.seen")}</summary><p className="mono small">{test.collections.join(", ")}</p></details>
+      )}
+    </section>
+  );
+}
+
 export function Satellites() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -163,6 +206,7 @@ export function Satellites() {
       </div>
       {message && <p className={`banner ${message.ok ? "info" : "stop"}`} role={message.ok ? "status" : "alert"} data-testid="sat-message">{message.text}</p>}
       {editing === "new" && editor}
+      <BhoonidhiPanel admin={admin} />
       <PageState loading={loading && !data} error={error} status={status} onRetry={reload} />
       {PURPOSES.map((p) => {
         const rows = items.filter((s) => s.purpose === p);

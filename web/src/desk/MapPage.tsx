@@ -22,7 +22,7 @@ function point(geometry: any): [number, number] | null {
   return [coords.reduce((n, p) => n + p[0], 0) / coords.length, coords.reduce((n, p) => n + p[1], 0) / coords.length];
 }
 
-/** Every watched location on the world map (D-068), fitted to Hyderabad; a pin opens its record. */
+/** Every watched location on the map (D-068), fitted to Hyderabad; a pin opens its record. */
 export function MapPage() {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
@@ -48,7 +48,7 @@ export function MapPage() {
   }, [data]);
   return (
     <section className="full-map-page" aria-labelledby="full-map-title" data-testid="full-map-page">
-      <div className="full-map-frame"><MapView pins={pins} testId="full-asset-map" world avoid={panels} /></div>
+      <div className="full-map-frame"><MapView pins={pins} testId="full-asset-map" avoid={panels} /></div>
       <header className="full-map-head" ref={headRef}>
         <div>
           <h1 id="full-map-title">{t("nav.map")}</h1>

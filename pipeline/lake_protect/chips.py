@@ -110,6 +110,8 @@ def render(
     label: str,
     when: dt.datetime,
     scene_id: str,
+    source_line: str = "Sentinel-2 L2A, 10 m pixels",
+    credit: str | None = None,
 ) -> bytes:
     from shapely.affinity import affine_transform
     from shapely.geometry import box
@@ -142,8 +144,9 @@ def render(
     band = Image.new("RGBA", (OUT_PX, 30), (0, 0, 0, 150))
     canvas.paste(band, (0, 0), band)
     canvas.paste(band, (0, OUT_PX - 30), band)
-    draw.text((10, 5), f"{label}  {when.date().isoformat()}  ·  Sentinel-2 L2A, 10 m pixels", font=_font(15, bold=True), fill=(255, 255, 255))
-    draw.text((10, OUT_PX - 25), f"Contains modified Copernicus Sentinel data {when.year}  ·  {scene_id}", font=_font(12), fill=(235, 235, 235))
+    draw.text((10, 5), f"{label}  {when.date().isoformat()}  ·  {source_line}", font=_font(15, bold=True), fill=(255, 255, 255))
+    credit = credit or f"Contains modified Copernicus Sentinel data {when.year}"
+    draw.text((10, OUT_PX - 25), f"{credit}  ·  {scene_id}", font=_font(12), fill=(235, 235, 235))
     bar = 100 * k
     draw.rectangle([OUT_PX - 20 - bar, OUT_PX - 44, OUT_PX - 20, OUT_PX - 39], fill=(255, 255, 255))
     draw.text((OUT_PX - 20 - bar, OUT_PX - 62), "100 m", font=_font(12, bold=True), fill=(255, 255, 255))

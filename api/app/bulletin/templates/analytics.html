@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GeoGuard report, {{ title_range }}</title>
+<style>
+  @font-face { font-family: "Noto Sans"; src: url("{{ fonts.regular }}"); font-weight: 400; }
+  @font-face { font-family: "Noto Sans"; src: url("{{ fonts.bold }}"); font-weight: 700; }
+  @page { size: A4; margin: 14mm 14mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #4a5a62; } }
+  body { font-family: "Noto Sans", sans-serif; font-size: 9pt; color: #1c2b33; line-height: 1.35; }
+  h1 { font-size: 16pt; margin: 0; }
+  .sub { color: #4a5a62; margin: 0.5mm 0 4mm; }
+  .counts { display: flex; gap: 3mm; margin-bottom: 4mm; }
+  .count { flex: 1; border-top: 2pt solid #1c2b33; padding-top: 1.5mm; }
+  .count b { display: block; font-size: 17pt; line-height: 1.1; }
+  .count span { color: #4a5a62; font-size: 7.5pt; }
+  h2 { font-size: 10.5pt; margin: 4mm 0 1mm; }
+  .chart { width: 100%; }
+  .key { font-size: 7.5pt; color: #4a5a62; margin: 0 0 2mm; }
+  .key i { display: inline-block; width: 8pt; height: 8pt; border-radius: 2pt; margin: 0 1.5mm -0.5mm 3mm; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1mm; }
+  th, td { text-align: left; padding: 0.8mm 1.2mm; border-bottom: 0.5pt solid #c9d1cc; font-size: 7.8pt; }
+  th { color: #4a5a62; font-weight: 400; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .cols { display: flex; gap: 6mm; }
+  .cols > div { flex: 1; }
+  .break { break-before: page; }
+  .foot { margin-top: 4mm; font-size: 7.5pt; color: #4a5a62; }
+</style>
+</head>
+<body>
+<h1>GeoGuard report: {{ title_range }}</h1>
+<p class="sub">{{ scope_line }} · {{ granularity_label }} figures{% if filters_line %} · {{ filters_line }}{% endif %} · made {{ made }}</p>
+
+<div class="counts">
+  <div class="count"><b>{{ totals.new_incidents }}</b><span>new incidents ({{ totals.satellite }} from the satellite screen, {{ totals.citizen }} from citizens)</span></div>
+  <div class="count"><b>{{ totals.confirmed }}</b><span>changes confirmed</span></div>
+  <div class="count"><b>{{ totals.dismissed }}</b><span>dismissed</span></div>
+  <div class="count"><b>{{ totals.reports }}</b><span>citizen reports</span></div>
+  <div class="count"><b>{{ "–" if totals.median_days is none else totals.median_days }}</b><span>median days to a decision</span></div>
+  <div class="count"><b>{{ "–" if totals.clear_look_pct is none else totals.clear_look_pct ~ "%" }}</b><span>of weekly looks were clear</span></div>
+</div>
+
+<h2>New incidents, by {{ granularity }}</h2>
+<p class="key"><i style="background:{{ colours.satellite }}"></i>Satellite screen <i style="background:{{ colours.citizen }}"></i>Citizen reports</p>
+<img class="chart" src="{{ charts.incidents }}" alt="New incidents by {{ granularity }}">
+
+<h2>Decisions, by {{ granularity }}</h2>
+<p class="key"><i style="background:{{ colours.confirmed }}"></i>Confirmed <i style="background:{{ colours.dismissed }}"></i>Dismissed</p>
+<img class="chart" src="{{ charts.decisions }}" alt="Decisions by {{ granularity }}">
+
+<div class="cols">
+  <div>
+    <h2>By district</h2>
+    <table><tr><th>District</th><th class="n">Incidents</th></tr>
+    {% for r in by_district %}<tr><td>{{ "Area not recorded" if r.name == "-" else r.name }}</td><td class="n">{{ r.n }}</td></tr>{% else %}<tr><td colspan="2">None</td></tr>{% endfor %}</table>
+  </div>
+  <div>
+    <h2>By what changed</h2>
+    <table><tr><th>Change</th><th class="n">Incidents</th></tr>
+    {% for r in by_change %}<tr><td>{{ change_labels.get(r.name, r.name) }}</td><td class="n">{{ r.n }}</td></tr>{% else %}<tr><td colspan="2">None</td></tr>{% endfor %}</table>
+  </div>
+  <div>
+    <h2>Citizen reports by channel</h2>
+    <table><tr><th>Channel</th><th class="n">Reports</th></tr>
+    {% for r in by_channel %}<tr><td>{{ channel_labels.get(r.name, r.name) }}</td><td class="n">{{ r.n }}</td></tr>{% else %}<tr><td colspan="2">None</td></tr>{% endfor %}</table>
+  </div>
+</div>
+
+<h2 class="break">Figures by {{ granularity }}</h2>
+<table>
+  <tr><th>{{ granularity|capitalize }}</th><th class="n">Satellite</th><th class="n">Citizen</th><th class="n">New</th><th class="n">Confirmed</th><th class="n">Dismissed</th><th class="n">Reports</th><th class="n">Median days</th><th class="n">Clear looks</th></tr>
+  {% for r in series %}<tr><td>{{ r.period }}</td><td class="n">{{ r.satellite }}</td><td class="n">{{ r.citizen }}</td><td class="n">{{ r.new_incidents }}</td><td class="n">{{ r.confirmed }}</td><td class="n">{{ r.dismissed }}</td><td class="n">{{ r.reports }}</td><td class="n">{{ "–" if r.median_days is none else r.median_days }}</td><td class="n">{{ "–" if r.clear_look_pct is none else r.clear_look_pct ~ "%" }}</td></tr>{% endfor %}
+</table>
+
+<h2>Locations with the most new incidents</h2>
+<table><tr><th>Location</th><th>District</th><th class="n">Incidents</th></tr>
+{% for r in top_locations %}<tr><td>{{ r.name }}</td><td>{{ "Area not recorded" if r.district == "-" else r.district }}</td><td class="n">{{ r.n }}</td></tr>{% else %}<tr><td colspan="3">None</td></tr>{% endfor %}</table>
+
+<p class="foot">Every figure comes from GeoGuard's records with no hand edits. A satellite change is physical change seen from space, not a legal finding: officials decide. "No clear look" means cloud hid the place, not that nothing changed.</p>
+</body>
+</html>

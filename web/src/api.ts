@@ -133,7 +133,7 @@ export type Note = {
 /** The drill-down dashboard (DECISIONS.md D-060). */
 export type Figures = {
   assets: number; clear_look: number; no_clear_look: number; changed: number; new_incidents: number; open: number;
-  under_review: number; field_visit: number; awaiting_approval: number; waiting: number; confirmed: number; court_matters: number; boundary_confirmed: number;
+  under_review: number; field_visit: number; awaiting_approval: number; citizen: number; waiting: number; confirmed: number; court_matters: number; boundary_confirmed: number;
   ack_considered: number; ack_on_time: number;
 };
 export type Tone = "waiting" | "open" | "changed" | "no_look" | "quiet";

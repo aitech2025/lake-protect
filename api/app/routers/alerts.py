@@ -43,6 +43,7 @@ def list_alerts(
     district: str | None = None,
     mandal: str | None = None,
     village: str | None = None,
+    origin: str | None = None,
     waiting: bool = False,
     week: str | None = None,
     user: User = Depends(current_user),
@@ -52,12 +53,12 @@ def list_alerts(
     for more than 14 days) and `week` (new incidents of an ISO week) are what the dashboard's numbers
     open (D-060)."""
     items = alert_view.list_alerts(db, state=state, change_type=change_type, cohort=cohort, asset_id=asset_id,
-                                   district=district, mandal=mandal, village=village, waiting=waiting,
+                                   district=district, mandal=mandal, village=village, origin=origin, waiting=waiting,
                                    new_in_week=week, now=utcnow(), user=user,
-                                   # The admin also sees the incidents the WhatsApp simulator made, marked as tests (D-070).
-                                   include_tests=user.role == Role.admin.value)
+                                   # The WhatsApp simulator's incidents, marked as tests, for everyone whose area holds them (D-077).
+                                   include_tests=True)
     filters = {"state": state, "change_type": change_type, "cohort": cohort, "asset_id": asset_id, "district": district,
-               "mandal": mandal, "village": village, "waiting": waiting, "week": week}
+               "mandal": mandal, "village": village, "origin": origin, "waiting": waiting, "week": week}
     chain.record(db, actor_id=user.id, action="view.alerts", entity="alert",
                  details={"filters": {k: v for k, v in filters.items() if v not in (None, False)}, "count": len(items)})
     db.commit()
@@ -282,6 +283,63 @@ def get_look_image(alert_id: int, review_id: int, which: Literal["before", "afte
     if not key or store.head_object(key) is None:
         raise HTTPException(404, "No image for this look")
     chain.record(db, actor_id=user.id, action="view.look", entity="alert", entity_id=alert_id, details={"review_id": review_id, "which": which})
+    db.commit()
+    return Response(store.get_object(key), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+class SeriesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    months: int = Field(default=3, ge=1, le=12)
+    # Both views by default: the standard Sentinel-2 view and the ISRO close-up (D-078).
+    with_isro: bool = True
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/{alert_id}/image-series", status_code=201)
+def post_image_series(alert_id: int, body: SeriesIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """The latest and past months of satellite images of the place (D-074): an ad hoc run, answered by the satellite worker."""
+    from app.services import image_series
+
+    alert = access.require_alert(db, user, alert_id)
+
+    def run():
+        actions.require_officer(db, alert, user, field_officer=True)
+        return image_series.request(db, alert, user, months=body.months, with_isro=body.with_isro, reason=body.reason, at=utcnow())
+
+    row = _act(db, run)
+    return image_series.as_dict(row)
+
+
+@router.get("/{alert_id}/image-series")
+def get_image_series(alert_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from app.services import image_series
+
+    access.require_alert(db, user, alert_id)
+    return {"items": image_series.for_alert(db, alert_id)}
+
+
+@router.get("/image-series/by-location/{asset_id}")
+def get_location_series(asset_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """The image series asked for on a location's incidents (shown on the location's imagery tab)."""
+    from app.services import image_series
+
+    access.require_asset(db, user, asset_id)
+    return {"items": image_series.for_asset(db, user, asset_id)}
+
+
+@router.get("/{alert_id}/image-series/{series_id}/frames/{n}")
+def get_series_frame(alert_id: int, series_id: int, n: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    from app.models import ImageSeries
+
+    access.require_alert(db, user, alert_id)
+    s = db.get(ImageSeries, series_id)
+    if s is None or s.alert_id != alert_id or not 0 <= n < len(s.frames or []):
+        raise HTTPException(404, "No such image")
+    key = s.frames[n].get("key")
+    if not key or store.head_object(key) is None:
+        raise HTTPException(404, "No picture is held for this image")
+    chain.record(db, actor_id=user.id, action="view.image_series", entity="alert", entity_id=alert_id,
+                 details={"series_id": series_id, "frame": n, "date": s.frames[n].get("date")})
     db.commit()
     return Response(store.get_object(key), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 

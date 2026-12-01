@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.audit import chain
 from app.clock import utcnow
+from app.config import settings
 from app.db import get_db
 from app.enums import Role
 from app.models import SatelliteSource, User
@@ -88,6 +91,31 @@ def delete_source(source_id: int, reason: str = Query(""), user: User = Depends(
     key = s.key
     _run(db, lambda: svc.delete(db, user, s, reason, utcnow()))
     return {"deleted": key}
+
+
+@router.get("/satellites/bhoonidhi")
+def bhoonidhi_status(user: User = Depends(require_roles(Role.admin, Role.senior_official)), db: Session = Depends(get_db)) -> dict:
+    """Whether the State's Bhoonidhi account is set up (D-074), and the collections image series search."""
+    from app import bhoonidhi
+    from app.models import SatelliteSource
+
+    src = db.scalar(select(SatelliteSource).where(SatelliteSource.key == svc.ISRO_KEY))
+    collections = [c.strip() for c in ((src.collection if src else None) or "").split(",") if c.strip()]
+    return {"configured": bhoonidhi.configured(), "user": bhoonidhi.masked_user(), "url": settings.bhoonidhi_url,
+            "source_on": bool(src and src.active), "collections": collections or bhoonidhi.DEFAULT_COLLECTIONS,
+            "collections_from": "source" if collections else "default"}
+
+
+@router.post("/satellites/bhoonidhi/test")
+def bhoonidhi_test(user: User = Depends(require_roles(Role.admin)), db: Session = Depends(get_db)) -> dict:
+    """Sign in to Bhoonidhi with the State's account, list its collections, and log out. Audited."""
+    from app import bhoonidhi
+
+    out = bhoonidhi.test()
+    chain.record(db, actor_id=user.id, action="satellites.bhoonidhi_tested", entity="satellite_source", entity_id=svc.ISRO_KEY,
+                 details={"ok": out["ok"], "collections": len(out["collections"]), "error": out["error"]})
+    db.commit()
+    return out
 
 
 @router.get("/pipeline/satellites", dependencies=[Depends(pipeline_token)])

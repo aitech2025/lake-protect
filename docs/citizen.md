@@ -187,8 +187,10 @@ or outbound gateway. Photo upload is not simulated.
 Enable it only in a local development stack by setting `LP_ENABLE_WHATSAPP_SIMULATOR=true` in `.env`
 and recreating the API and web containers (`docker compose up -d --build api web`). The API applies
 pending migrations on startup. The page appears in the admin navigation when the setting is enabled.
-Simulated chats/reports/incidents carry `is_demo=true`, use `TEST-` incident codes, do not notify
-officials, and are excluded from live report, incident, location, dashboard and monthly views. The
+Simulated chats/reports/incidents carry `is_demo=true` and use `TEST-` incident codes. Since D-077 they
+follow the normal area rule, marked "WhatsApp test": in the report and incident lists, a location's
+page, the navigation counts and the Overview. Their officials are told in the inbox only; no SMS,
+WhatsApp or SMTP email is sent. The monthly bulletin, Analysis and Ask GeoGuard leave them out. The
 endpoint is admin-authenticated and returns 404 while the feature flag is off.
 
 ## 9. Not built yet

@@ -179,6 +179,14 @@ def record_run(body: RunIn, db: Session = Depends(get_db)) -> dict:
     return {"run_id": run.id, "assets": len(body.assets), "coverage": statuses, "digests": digests, "citizen_reports_checked": checked}
 
 
+@router.get("/pipeline/last-run", dependencies=[Depends(pipeline_token)])
+def last_run(db: Session = Depends(get_db)) -> dict:
+    """When the last weekly screen ran: the scheduled screener waits out the week after a restart (D-080)."""
+    row = db.execute(text("SELECT as_of, started_at, finished_at FROM screen_runs WHERE NOT is_demo "
+                          "ORDER BY finished_at DESC NULLS LAST, id DESC LIMIT 1")).mappings().first()
+    return {"last": None if row is None else {k: (v.isoformat() if v is not None else None) for k, v in row.items()}}
+
+
 @router.get("/pipeline/reviews", dependencies=[Depends(pipeline_token)])
 def pending_reviews(db: Session = Depends(get_db)) -> dict:
     """Real citizen incidents waiting for a satellite look: the place, its location and boundaries."""
@@ -266,6 +274,78 @@ def post_review(review_id: int, body: ReviewIn, db: Session = Depends(get_db)) -
         db.rollback()
         raise HTTPException(422, str(exc)) from exc
     return {"id": rv.id, "status": rv.status, "result": rv.result}
+
+
+@router.get("/pipeline/image-series", dependencies=[Depends(pipeline_token)])
+def pending_series(db: Session = Depends(get_db)) -> dict:
+    """Image series waiting for the satellite worker (D-074): the place, its boundaries and the months asked for."""
+    from app.models import Alert
+    from app.services import image_series
+
+    out = []
+    for s in image_series.pending(db):
+        alert = db.get(Alert, s.alert_id)
+        asset = db.get(Asset, s.asset_id)
+        lon, lat = db.execute(text("SELECT ST_X(ST_PointOnSurface(c.geom)), ST_Y(ST_PointOnSurface(c.geom)) FROM candidates c WHERE c.id = :c"),
+                              {"c": alert.candidate_id}).one()
+        bset = bsvc.current_boundary_set(db, asset.id)
+        out.append({
+            "id": s.id, "alert_id": alert.id, "code": alert.code, "lon": lon, "lat": lat, "months": s.months,
+            "start_date": s.start_date.isoformat(), "end_date": s.end_date.isoformat(), "with_isro": s.with_isro, "attempts": s.attempts,
+            "asset": {"id": asset.id, "asset_key": asset.asset_key, "name": asset.name, "baseline_date": asset.baseline_date.isoformat(),
+                      "boundaries": {k: {"version": b["version"], "status": b["status"], "geometry": b["geometry"]} for k, b in bset.items()}},
+        })
+    return {"series": out, "count": len(out)}
+
+
+class FrameIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    date: dt.date
+    source: Literal["sentinel-2", "bhoonidhi"]
+    sensor: str | None = None
+    scene_id: str | None = None
+    cloud_pct: float | None = None
+    clear_pct: float | None = None
+    resolution_m: float | None = None
+    bands: str | None = None
+    note: str | None = None
+    png_b64: str | None = None
+
+
+class SeriesResultIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # "standard": the Sentinel-2 pictures, first; "done": the close-up added (append) or everything (D-078).
+    status: Literal["standard", "done", "failed"]
+    frames: list[FrameIn] = []
+    isro_scenes: list[dict] = []
+    detail: str | None = None
+    append: bool = False
+
+
+@router.post("/pipeline/image-series/{series_id}", dependencies=[Depends(pipeline_token)])
+def post_series(series_id: int, body: SeriesResultIn, db: Session = Depends(get_db)) -> dict:
+    from app.models import ImageSeries
+    from app.services import image_series
+
+    s = db.get(ImageSeries, series_id)
+    if s is None:
+        raise HTTPException(404, "No such image series")
+    if s.status != "pending":
+        raise HTTPException(409, f"The image series is already {s.status}")
+    try:
+        with db_guard(db):
+            if body.status == "failed":
+                image_series.failed(db, s, body.detail or "The satellite worker could not finish", utcnow())
+            elif body.status == "standard":
+                image_series.record_standard(db, s, {"frames": [f.model_dump() for f in body.frames], "detail": body.detail}, utcnow())
+            else:
+                image_series.record(db, s, {"frames": [f.model_dump() for f in body.frames], "isro_scenes": body.isro_scenes,
+                                            "detail": body.detail, "append": body.append}, utcnow())
+            db.commit()
+    except image_series.SeriesError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": s.id, "status": s.status, "frames": len(s.frames or []), "attempts": s.attempts}
 
 
 _TILE = re.compile(r"^(\d{1,2})/(\d{1,7})/(\d{1,7})\.(jpg|png)$")

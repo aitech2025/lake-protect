@@ -44,6 +44,8 @@ _LIST_SQL = (
            b.id AS boundary_id, b.version AS boundary_version, b.kind::text AS boundary_kind,
            b.status::text AS boundary_status, b.source_name AS boundary_source,
            ST_AsGeoJSON(b.geom)::json AS geometry,
+           -- A point on the outline, for directions in a maps app (D-073).
+           ST_Y(ST_PointOnSurface(b.geom)) AS lat, ST_X(ST_PointOnSurface(b.geom)) AS lon,
            sc.status AS screen_status, sc.looks AS screen_looks, sc.first_look AS screen_first_look,
            sc.last_look AS screen_last_look, sc.candidates AS screen_candidates, sc.as_of AS screened_as_of,
            sc.rule_version AS screen_rule_version
@@ -63,8 +65,9 @@ _LIST_SQL = (
     ) sc ON true
     WHERE {scope}
       AND (CAST(:asset_id AS bigint) IS NULL OR a.id = CAST(:asset_id AS bigint))
-      AND NOT a.is_demo
-      AND a.type::text <> 'reported_place'
+      -- The list holds the watched locations; one record also opens a place a citizen reported, the
+      -- WhatsApp simulator's included, for whoever may see it (D-077).
+      AND (CAST(:asset_id AS bigint) IS NOT NULL OR (NOT a.is_demo AND a.type::text <> 'reported_place'))
     ORDER BY a.name
     """
 )

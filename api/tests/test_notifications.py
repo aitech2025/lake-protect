@@ -181,13 +181,13 @@ def test_demo_data_never_leaves_the_machine_on_smtp(db, monkeypatch):
     demo_user = make_user(db, "senior_official", is_demo=True, email="demo@geoguard.invalid")
     demo_asset = make_asset(db, is_demo=True)
     _, demo_alert = ingest(db, demo_asset)
-    n = Notification(user_id=demo_user.id, kind="incident_opened", alert_id=demo_alert.id,
-                     subject="Demo incident", body="Fictional test data", payload={}, needs_ack=True,
-                     created_at=T0, is_demo=True)
-    db.add(n)
-    db.flush()
-    db.add(NotificationDelivery(notification_id=n.id, channel="email", status="queued", attempt=0, at=T0))
-    db.flush()
+    # A test incident tells its officials in the desk (D-077): the note is marked, and its email stays here.
+    n = db.scalar(select(Notification).where(Notification.user_id == demo_user.id, Notification.alert_id == demo_alert.id,
+                                             Notification.kind == "incident_opened"))
+    assert n is not None and n.is_demo
+    if not any(d["channel"] == "email" for d in service.deliveries_for(db, [n.id]).get(n.id, [])):
+        db.add(NotificationDelivery(notification_id=n.id, channel="email", status="queued", attempt=0, at=T0))
+        db.flush()
     service.send_pending(db, T0 + H)
     email = next(d for d in service.deliveries_for(db, [n.id])[n.id] if d["channel"] == "email")
     assert email["status"] == "skipped" and email["detail"] == channels.DEMO_STAYS

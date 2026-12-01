@@ -20,7 +20,7 @@ The scored blind backtest (M3) has not been run, so no accuracy figure exists ye
 
 ```powershell
 Copy-Item .env.example .env      # then set LP_DB_PASSWORD, LP_JWT_SECRET and LP_PIPELINE_TOKEN
-docker compose up -d --build
+docker compose up -d --build     # every service: db, api, notifier, web, screener, reviewer (D-080)
 docker compose exec -e LP_ALLOW_RESET=true api python -m app.seed.reset   # real lakes + the role accounts
 C:\lp-cache\venv\Scripts\lp replay reports\screen\2026-11-22                # the real incidents, no internet
 ```
@@ -32,6 +32,8 @@ C:\lp-cache\venv\Scripts\lp replay reports\screen\2026-11-22                # th
 | API | http://localhost:8100/health (also under `/api` on the app's address) |
 | Database | localhost:5544, bound to this machine only |
 | Notifier | Reminders, escalations to the senior officials and the email outbox, every minute (`docker compose logs notifier`) |
+| Screener | The weekly screen from space, every 168 hours; needs internet (`docker compose logs screener`) |
+| Reviewer | Satellite reviews of citizen reports and the image series officials ask for, checked every 15 seconds; needs internet (`docker compose logs reviewer`) |
 
 Four personas (DECISIONS.md D-067): the **admin** maintains the application and takes no step on an
 incident; the **senior official** sees the State, approves recommendations and closes incidents; the
@@ -77,8 +79,8 @@ thresholds stay in `pipeline/lake_protect/detect_rules.yaml`.
   - it reviews the place with satellite imagery;
   - it tells the area's officials.
 
-  The satellite review waits for the `reviewer` service:
-  `docker compose --profile screen up -d reviewer`, which needs internet.
+  The satellite review is done by the `reviewer` service, which starts with the app and needs
+  internet.
 - **What officials do** (both roles, D-064): acknowledge, add notes, compare satellite looks by
   date, attach the legal records, ask for a sharper image (the admin approves), approve or decline
   and close, each with a note, and put a reported place on the weekly watch.
@@ -97,6 +99,14 @@ with the Claude API. It is off until a key is set: add `LP_ANTHROPIC_API_KEY=<ke
 `docker compose build api; docker compose up -d api`. It needs internet, and it sends the question and
 the matching records' details (never people's details or file contents) to Anthropic. The admin's
 **WhatsApp test** page is on by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, D-070).
+
+**Image series** (D-074): on any incident, the officers working it can ask for the latest and past
+months of satellite images of the place. The reviewer service, which starts with the app, fetches
+them (needs internet). To add ISRO's Bhoonidhi scenes, put
+the State's account in `.env` (`LP_BHOONIDHI_USER`, `LP_BHOONIDHI_PASSWORD`), restart the API and the
+reviewer, and use **Test the connection** on the Satellites page. **Analysis and reports** (D-075) has
+weekly and monthly charts with filters, and downloads a PDF or CSV report. Every location, incident
+and citizen report has **Directions** to it in Google Maps (D-073).
 
 ## Real data: the screen from space
 

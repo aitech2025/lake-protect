@@ -1,10 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { API_BASE, api, authHeaders, fmtDate, fmtDateTime } from "../api";
 import { isAdmin, useAuth } from "../auth";
 import { AuthImage, BoundarySeal, LineSwatch, StatePill, useAsync, usePageTitle } from "../components/Bits";
+import { NavigateTo } from "../components/Navigate";
+import { ImageSeriesPanel } from "./ImageSeries";
+import { IncidentThread } from "./IncidentThread";
+import { Segmented } from "../components/Segmented";
 import { DatedBracket } from "../components/DatedBracket";
 import { MapView } from "../components/MapView";
 import { PageState } from "../components/PageState";
@@ -96,6 +100,8 @@ export function AlertDetail() {
             {cand.stage_estimate && <span>{t(`stage.${cand.stage_estimate}`)}</span>}
             {a.assignment?.open && <span data-testid="assigned-to">{t("case.assigned_to", { name: a.assignment.field_officer })}</span>}
           </div>
+          <p className="muted small detail-place">{[a.asset.village, a.asset.mandal, a.asset.district].filter(Boolean).join(", ")}{a.asset.id && <> · <Link to={`/assets/${a.asset.id}`} data-testid="incident-open-location">{t("reports.open_location")}</Link></>}</p>
+          <NavigateTo lat={a.lat} lon={a.lon} testId="incident-navigate" />
         </div>
         <BoundarySeal status={a.boundary.status} version={a.boundary.version} />
       </div>
@@ -146,6 +152,8 @@ export function AlertDetail() {
               </figure>
             </div>
           ) : null}
+
+          <EventsAndImages a={a} />
 
           <FieldWork a={a} />
           {a.officer && <CitizenMain a={a} onDone={reload} />}
@@ -229,8 +237,9 @@ export function AlertDetail() {
             <p className="small muted" style={{ marginTop: "0.6rem" }}>{t("imagery.rules", { v: cand.rule_version })}</p>
           </div>
 
-          <div className="panel">
-            <h2 className="title-s">{t("detail.timeline_title")}</h2>
+          {/* Every recorded step, with its details: closed until asked for (D-078); the thread tells the story. */}
+          <details className="panel history-panel" data-testid="history">
+            <summary><h2 className="title-s">{t("detail.timeline_title")}</h2><span className="small muted">{t("thread.count", { count: a.timeline.length })}</span></summary>
             <ol className="timeline" style={{ marginTop: "0.75rem" }} data-testid="timeline">
               {a.timeline.slice().reverse().map((e: any) => (
                 <li key={e.id}>
@@ -240,9 +249,31 @@ export function AlertDetail() {
                 </li>
               ))}
             </ol>
-          </div>
+          </details>
         </aside>
       </div>
+    </div>
+  );
+}
+
+type Tab = "timeline" | "images";
+
+/** The incident's timeline and its satellite images, as two tabs (D-079); the tab is kept in the address. */
+function EventsAndImages({ a }: { a: any }) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "images" ? "images" : "timeline";
+  const pick = (next: Tab) => setParams((prev) => {
+    const q = new URLSearchParams(prev);
+    if (next === "timeline") q.delete("tab");
+    else q.set("tab", next);
+    return q;
+  }, { replace: true });
+  return (
+    <div className="incident-tabs" data-testid="incident-tabs">
+      <Segmented mode="tabs" label={t("incident.tabs")} value={tab} onChange={pick}
+        options={[{ value: "timeline", label: t("thread.title"), testId: "tab-timeline" }, { value: "images", label: t("series.tab"), testId: "tab-images" }]} />
+      {tab === "timeline" ? <IncidentThread a={a} /> : <ImageSeriesPanel a={a} />}
     </div>
   );
 }
@@ -262,6 +293,8 @@ function Flags({ a }: { a: any }) {
 }
 
 function timelineText(e: any, t: (k: string, o?: any) => string): string {
+  if (e.action === "report.received") return t("thread.report_received", { ref: e.details?.ref, channel: t(`reports.channel.${e.details?.channel}`, { defaultValue: e.details?.channel }) });
+  if (e.action.startsWith("report.")) return t("thread.citizen_told", { ref: e.details?.ref });
   if (e.action === "alert.transition") return t("timeline.alert.transition", { to: t(`state.${e.details?.to}`) });
   if (e.action === "incident.reviewed") return t("timeline.incident.reviewed", { outcome: t(`review.outcome.${e.details?.outcome}`) });
   const key = `timeline.${e.action}`;

@@ -144,6 +144,12 @@ def screen(
     """Weekly screen: watch list from the API, Sentinel-2 detection, candidates and coverage sent back."""
     import time
 
+    if repeat_hours and not as_of and not dry_run:
+        # The scheduled container: a restart does not screen again before the week is out (D-080).
+        wait = _schedule_wait(_last_screen(api, token), repeat_hours)
+        if wait > 0:
+            typer.echo(f"The last screen was less than {repeat_hours:g} hours ago; the next is due in {wait / 3600:.1f} hours")
+            time.sleep(wait)
     while True:
         try:
             _screen_once(api, token, as_of, asset, out, workers, dry_run)
@@ -155,6 +161,34 @@ def screen(
             return
         typer.echo(f"Next screen in {repeat_hours} hours")
         time.sleep(repeat_hours * 3600)
+
+
+def _last_screen(api: str, token: str) -> str | None:
+    """When the last weekly screen finished, from the app; None when it cannot say."""
+    import httpx
+
+    for _ in range(10):  # the app may still be starting
+        try:
+            r = httpx.get(f"{api}/pipeline/last-run", headers={"X-Pipeline-Token": token}, timeout=20)
+            if r.status_code == 200:
+                return (r.json().get("last") or {}).get("finished_at")
+            return None  # an older app: screen now, as before
+        except httpx.TransportError:
+            import time
+
+            time.sleep(6)
+    return None
+
+
+def _schedule_wait(last_finished: str | None, repeat_hours: float, now=None) -> float:
+    """Seconds to wait before the next scheduled screen: none when there was no screen, or it is due."""
+    import datetime as dt
+
+    if not last_finished:
+        return 0.0
+    now = now or dt.datetime.now(dt.timezone.utc)
+    last = dt.datetime.fromisoformat(last_finished.replace("Z", "+00:00"))
+    return max(0.0, (last + dt.timedelta(hours=repeat_hours) - now).total_seconds())
 
 
 def _apply_sources(client) -> bool:
@@ -229,37 +263,90 @@ def _screen_once(api, token, as_of, asset, out, workers, dry_run) -> None:
 def review_reports(
     api: str = typer.Option("http://localhost:8100", envvar="LP_API_URL", help="GeoGuard API."),
     token: str = typer.Option(..., envvar="LP_PIPELINE_TOKEN", help="Pipeline token (LP_PIPELINE_TOKEN)."),
-    every: int = typer.Option(0, help="Look for new reviews every this many seconds (the reviewer service uses 300). 0: once."),
+    every: int = typer.Option(0, help="Look for new reviews and image series every this many seconds (the reviewer service uses 15). 0: once."),
     radar: bool = typer.Option(True, help="Use Sentinel-1 radar to confirm built-up, as the weekly screen does."),
     workers: int = typer.Option(8, help="Parallel reads."),
 ) -> None:
-    """Satellite review of citizens' reports (D-063): the newest Sentinel-2 looks at each reported place."""
-    import datetime as dt
+    """Satellite review of citizens' reports (D-063), and the image series officials ask for (D-074)."""
     import time
+
+    import httpx
+
+    while True:
+        try:
+            _review_once(api, token, radar, workers)
+        except httpx.TransportError as exc:
+            if not every:
+                raise
+            # The app is restarting or unreachable: the service waits and tries again.
+            typer.echo(f"The app cannot be reached ({type(exc).__name__}); trying again in {every} s")
+        if not every:
+            return
+        time.sleep(every)
+
+
+def _review_once(api: str, token: str, radar: bool, workers: int) -> None:
+    import datetime as dt
 
     import httpx
 
     from lake_protect.review import aoi_for, look_day, result_for
     from lake_protect.screen import run
 
-    while True:
-        with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=300) as client:
-            items = client.get("/pipeline/reviews").raise_for_status().json()["reviews"]
-            if items:
-                typer.echo(f"{len(items)} report(s) to review")
-                use_radar = _apply_sources(client) and radar
-            for item in items:
-                typer.echo(f"Review {item['id']}: incident {item['code']}, report {item['ref']}, {item['asset']['name']}")
-                try:
-                    results, _ = run([aoi_for(item)], look_day(item, dt.date.today()), workers=workers, use_radar=use_radar, log=typer.echo)
-                    body = result_for(item, results[0])
-                except Exception as exc:  # a review that fails is reported, and tried again later
-                    body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}
-                resp = client.post(f"/pipeline/reviews/{item['id']}", json=body)
-                typer.echo(f"  -> {body.get('result') or body['status']}: {resp.status_code} {resp.text[:160]}")
-        if not every:
-            return
-        time.sleep(every)
+    with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=300) as client:
+        items = client.get("/pipeline/reviews").raise_for_status().json()["reviews"]
+        if items:
+            typer.echo(f"{len(items)} report(s) to review")
+            use_radar = _apply_sources(client) and radar
+        for item in items:
+            typer.echo(f"Review {item['id']}: incident {item['code']}, report {item['ref']}, {item['asset']['name']}")
+            try:
+                results, _ = run([aoi_for(item)], look_day(item, dt.date.today()), workers=workers, use_radar=use_radar, log=typer.echo)
+                body = result_for(item, results[0])
+            except Exception as exc:  # a review that fails is reported, and tried again later
+                body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}
+            resp = client.post(f"/pipeline/reviews/{item['id']}", json=body)
+            typer.echo(f"  -> {body.get('result') or body['status']}: {resp.status_code} {resp.text[:160]}")
+        _image_series(client)
+
+
+def _image_series(client) -> None:
+    """The image series officials asked for (D-074): Sentinel-2 pictures, and ISRO scenes through Bhoonidhi."""
+    from pathlib import Path
+
+    from lake_protect.rules import cache_dir
+    from lake_protect.series import closeups, standard
+
+    try:
+        resp = client.get("/pipeline/image-series")
+        resp.raise_for_status()
+    except Exception as exc:  # an older API: nothing to do
+        typer.echo(f"Image series: not available from the app ({type(exc).__name__})")
+        return
+    items = resp.json()["series"]
+    if not items:
+        return
+    _apply_sources(client)
+    try:
+        isro_source = client.get("/pipeline/satellites").json().get("isro")
+    except Exception:  # noqa: BLE001
+        isro_source = None
+    for item in items:
+        typer.echo(f"Image series {item['id']}: incident {item['code']}, {item['asset']['name']}, {item['start_date']} to {item['end_date']}")
+        url = f"/pipeline/image-series/{item['id']}"
+        try:
+            # Step 1, the standard view, goes to the app as soon as it is ready (D-078) ...
+            first, step1 = standard(item, log=typer.echo)
+            resp = client.post(url, json=first)
+            typer.echo(f"  -> standard view, {len(first['frames'])} picture(s): {resp.status_code} {resp.text[:120]}")
+            # ... then step 2, the close-up, is added to it. An app that cannot take step 1 gets both at once.
+            body = closeups(item, isro_source, Path(cache_dir()), step1, log=typer.echo)
+            if resp.status_code != 200:
+                body = {**body, "append": False, "frames": first["frames"] + body["frames"]}
+        except Exception as exc:  # a series that fails is reported, and tried again later
+            body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}
+        resp = client.post(url, json=body)
+        typer.echo(f"  -> {body['status']}, {len(body.get('frames', []))} picture(s): {resp.status_code} {resp.text[:160]}")
 
 
 @app.command()

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, ChevronRight, CircleCheck, ClipboardList, Eye, FilePlus2, MapPin, MessageSquareText, Satellite, ScanSearch, TriangleAlert, type LucideIcon } from "lucide-react";
 import { api, type DashRow, type Figures, type Overview, type Tone } from "../api";
-import { isAdmin, useAuth } from "../auth";
+import { isAdmin, isFieldOfficer, useAuth } from "../auth";
 import { useAsync, usePageTitle } from "../components/Bits";
 import { MapView, type Pin } from "../components/MapView";
 import { PageState, TableRegion } from "../components/PageState";
@@ -116,7 +116,7 @@ export function Dashboard() {
       <PageState loading={loading && !data} error={error} status={status} onRetry={reload} />
       {data && f && !error && (
         <>
-          <FigureRow f={f} area={data.filters} week={data.week} />
+          <FigureRow f={f} area={data.filters} week={data.week} trend={data.trend} />
           <p className="by-kind" data-testid="by-category">
             <span className="muted">{t("dashboard.by_category")}</span>
             {data.by_category.map((c) => (
@@ -127,7 +127,7 @@ export function Dashboard() {
           </p>
           <div className="dash-grid">
             <div className="mapbox dash-map">
-              <MapView pins={pins} testId="dashboard-map" world avoid={mapPanels} />
+              <MapView pins={pins} testId="dashboard-map" avoid={mapPanels} />
               <div className="legend" aria-label={t("dashboard.legend")} ref={legendRef}>
                 {(Object.keys(TONE) as Tone[]).map((k) => (
                   <span key={k}><i className="pin" style={{ background: TONE[k].colour }} />{t(`dashboard.tone.${k}`)}</span>
@@ -144,51 +144,149 @@ export function Dashboard() {
   );
 }
 
-function FigureRow({ f, area, week }: { f: Figures; area: Record<string, string>; week: string | null }) {
+type Trendline = Overview["trend"];
+
+/** A share as a thin bar: how many of the total, drawn and said. */
+function Share({ n, total, label }: { n: number; total: number; label: string }) {
+  const pct = total ? Math.round((100 * n) / total) : 0;
+  return (
+    <span className="fig-share">
+      <span className="fig-share-track" aria-hidden="true"><span className="fig-share-fill" style={{ width: `${pct}%` }} /></span>
+      <span className="fig-share-text">{label}</span>
+    </span>
+  );
+}
+
+/** One measure over the last weeks, the latest week marked: a summary of the full chart beside the map. */
+function Sparkline({ values, weeks, label }: { values: number[]; weeks: string[]; label: string }) {
   const { t } = useTranslation();
+  if (values.length < 2) return null;
+  const W = 160, H = 34, pad = 4;
+  const max = Math.max(1, ...values);
+  const x = (i: number) => pad + ((W - 2 * pad) * i) / (values.length - 1);
+  const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
+  const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(values.length - 1).toFixed(1)},${H - pad} L${x(0).toFixed(1)},${H - pad} Z`;
+  const last = values.length - 1;
+  return (
+    <span className="fig-spark">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: ${weeks.map((w, i) => `${w} ${values[i]}`).join(", ")}`}>
+        <path className="fig-spark-area" d={area} />
+        <path className="fig-spark-line" d={line} pathLength={1} />
+        <circle className="fig-spark-dot" cx={x(last)} cy={y(values[last])} r={3.2} />
+      </svg>
+      <span className="fig-spark-text">{t("dashboard.spark", { n: values.length })}</span>
+    </span>
+  );
+}
+
+/** A share as a ring, with the figure in the middle. */
+function Ring({ pct, label }: { pct: number; label: string }) {
+  const r = 46, c = 2 * Math.PI * r;
+  return (
+    <svg className="fig-ring" viewBox="0 0 120 120" role="img" aria-label={label}>
+      <circle className="fig-ring-track" cx="60" cy="60" r={r} />
+      <circle className="fig-ring-value" cx="60" cy="60" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)}
+        style={{ ["--ring-c" as string]: c }} transform="rotate(-90 60 60)" />
+      <text x="60" y="68" textAnchor="middle" className="fig-ring-text">{pct}%</text>
+    </svg>
+  );
+}
+
+type Tile = { k: string; n: number; to: string; icon: LucideIcon; tone?: Tone; small?: string; visual?: ReactNode; stage?: number };
+
+function TileLink({ x }: { x: Tile }) {
+  const { t } = useTranslation();
+  const Icon = x.icon;
+  return (
+    <Link to={x.to} className={`fig-tile metric-${x.k}${x.tone ? ` tone-${x.tone}` : ""}`} data-testid={`fig-${x.k}`}>
+      <span className="fig-tile-head">
+        {x.stage !== undefined ? <i className={`fig-swatch stage-${x.stage}`} aria-hidden="true" /> : <Icon size={15} aria-hidden="true" />}
+        <span className="fig-tile-label">{t(`dashboard.figure.${x.k}`)}</span>
+      </span>
+      <b className="fig-num">{x.tone && <i className="tone-dot" style={{ background: TONE[x.tone].colour }} aria-hidden="true" />}{x.n}</b>
+      {x.small && <small>{x.small}</small>}
+      {x.visual}
+    </Link>
+  );
+}
+
+function FigureRow({ f, area, week, trend }: { f: Figures; area: Record<string, string>; week: string | null; trend: Trendline }) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const ack = f.ack_considered ? Math.round((100 * f.ack_on_time) / f.ack_considered) : null;
-  type Tile = { k: string; n: number | string; to?: string; tone?: Tone; small?: string };
-  const groups: { key: string; tiles: Tile[] }[] = [
-    {
-      key: "week",
-      tiles: [
-        { k: "assets", n: f.assets, to: `/assets${query(area)}`, small: t("dashboard.boundary", { n: f.boundary_confirmed, total: f.assets }) },
-        { k: "clear_look", n: f.clear_look, to: `/map${query(area)}`, small: f.no_clear_look ? t("dashboard.no_clear_look", { n: f.no_clear_look }) : undefined },
-        { k: "changed", n: f.changed, to: incidentsLink(area, week ? { week } : {}), tone: f.changed ? "changed" : undefined },
-        { k: "new_incidents", n: f.new_incidents, to: week ? incidentsLink(area, { week }) : undefined },
-      ],
-    },
-    {
-      key: "casework",
-      tiles: [
-        { k: "open", n: f.open, to: incidentsLink(area, { state: "OPEN" }), tone: f.open ? "open" : undefined },
-        { k: "under_review", n: f.under_review, to: incidentsLink(area, { state: "UNDER_REVIEW,FIELD_VISIT,FIELD_REPORTED" }), small: f.field_visit ? t("dashboard.on_field_visit", { n: f.field_visit }) : undefined },
-        { k: "awaiting_approval", n: f.awaiting_approval, to: incidentsLink(area, { state: "RECOMMENDED" }) },
-        { k: "waiting", n: f.waiting, to: incidentsLink(area, { waiting: "true" }), tone: f.waiting ? "waiting" : undefined },
-        { k: "confirmed", n: f.confirmed, to: incidentsLink(area, { state: "CONFIRMED" }) },
-      ],
-    },
-    {
-      key: "notices",
-      tiles: [{ k: "ack", n: ack === null ? "–" : `${ack}%`, to: "/inbox", small: ack === null ? t("dashboard.ack_none") : t("dashboard.ack_of", { n: f.ack_on_time, total: f.ack_considered }) }],
-    },
+  const weeks = trend.map((w) => w.week);
+  // A field officer has no Locations page: their places open on the map (D-081).
+  const weekTiles: Tile[] = [
+    { k: "assets", n: f.assets, to: isFieldOfficer(user) ? `/map${query(area)}` : `/assets${query(area)}`, icon: MapPin,
+      visual: <Share n={f.boundary_confirmed} total={f.assets} label={t("dashboard.boundary", { n: f.boundary_confirmed, total: f.assets })} /> },
+    { k: "clear_look", n: f.clear_look, to: `/map${query(area)}`, icon: Eye,
+      visual: <Share n={f.clear_look} total={f.assets} label={f.no_clear_look ? t("dashboard.no_clear_look", { n: f.no_clear_look }) : t("dashboard.of_total", { n: f.clear_look, total: f.assets })} /> },
+    { k: "changed", n: f.changed, to: incidentsLink(area, week ? { week } : {}), icon: ScanSearch, tone: f.changed ? "changed" : undefined,
+      visual: <Sparkline values={trend.map((w) => w.changed)} weeks={weeks} label={t("dashboard.trend.changed")} /> },
+    { k: "new_incidents", n: f.new_incidents, to: week ? incidentsLink(area, { week }) : `/alerts${query(area)}`, icon: FilePlus2,
+      visual: <Sparkline values={trend.map((w) => w.new_incidents)} weeks={weeks} label={t("dashboard.trend.new_incidents")} /> },
+  ];
+  // The stages an incident moves through, in order: one hue, lighter to darker as it moves on.
+  const stages: Tile[] = [
+    { k: "open", n: f.open, to: incidentsLink(area, { state: "OPEN" }), icon: ClipboardList, stage: 1 },
+    { k: "under_review", n: f.under_review, to: incidentsLink(area, { state: "UNDER_REVIEW,FIELD_VISIT,FIELD_REPORTED" }), icon: ClipboardList, stage: 2,
+      small: f.field_visit ? t("dashboard.on_field_visit", { n: f.field_visit }) : undefined },
+    { k: "awaiting_approval", n: f.awaiting_approval, to: incidentsLink(area, { state: "RECOMMENDED" }), icon: ClipboardList, stage: 3 },
+    { k: "confirmed", n: f.confirmed, to: incidentsLink(area, { state: "CONFIRMED" }), icon: ClipboardList, stage: 4 },
+  ];
+  const inProgress = stages.reduce((sum, s) => sum + s.n, 0);
+  // The tiles: the stages, with "awaiting approval" left to the bar, and the incidents citizens reported still to decide (D-077).
+  const caseTiles: Tile[] = [
+    stages[0],
+    stages[1],
+    { k: "citizen", n: f.citizen, to: incidentsLink(area, { origin: "citizen", state: "OPEN,UNDER_REVIEW,FIELD_VISIT,FIELD_REPORTED,RECOMMENDED" }), icon: MessageSquareText },
+    stages[3],
   ];
   return (
     <div className="dash-figures" data-testid="dash-figures">
-      {groups.map((g) => (
-        <section key={g.key} className={`fig-group fig-${g.key}`} aria-labelledby={`fig-${g.key}-label`}>
-          <h2 className="fig-group-label" id={`fig-${g.key}-label`}>{t(`dashboard.group.${g.key}`)}</h2>
-          <div className="fig-row">
-            {g.tiles.map((x) => (
-              <Link key={x.k} to={x.to ?? "/map"} className={`dash-figure link metric-${x.k}${x.tone ? ` tone-${x.tone}` : ""}`} data-testid={`fig-${x.k}`}>
-                <b>{x.tone && <i className="tone-dot" style={{ background: TONE[x.tone].colour }} aria-hidden="true" />}{x.n}</b>
-                <span>{t(`dashboard.figure.${x.k}`)}</span>
-                {x.small && <small>{x.small}</small>}
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
+      <section className="fig-card fig-week" aria-labelledby="fig-week-label">
+        <header className="fig-card-head">
+          <span className="fig-card-icon" aria-hidden="true"><Satellite size={18} /></span>
+          <h2 id="fig-week-label">{t("dashboard.group.week")}</h2>
+          {week && <span className="fig-chip">{t("dashboard.week_chip", { week })}</span>}
+        </header>
+        <div className="fig-grid">{weekTiles.map((x) => <TileLink key={x.k} x={x} />)}</div>
+      </section>
+
+      <section className="fig-card fig-casework" aria-labelledby="fig-casework-label">
+        <header className="fig-card-head">
+          <span className="fig-card-icon" aria-hidden="true"><ClipboardList size={18} /></span>
+          <h2 id="fig-casework-label">{t("dashboard.group.casework")}</h2>
+          <span className="fig-chip">{t("dashboard.in_progress", { n: inProgress })}</span>
+        </header>
+        <div className="fig-stages" role="img" aria-label={`${t("dashboard.stages_label")}: ${stages.map((s) => `${t(`dashboard.figure.${s.k}`)} ${s.n}`).join(", ")}`}>
+          {inProgress === 0 ? <span className="fig-stage empty" /> : stages.filter((s) => s.n > 0).map((s) => (
+            <span key={s.k} className={`fig-stage stage-${s.stage}`} style={{ flexGrow: s.n }} title={`${t(`dashboard.figure.${s.k}`)}: ${s.n}`} />
+          ))}
+        </div>
+        <div className="fig-grid">{caseTiles.map((x) => <TileLink key={x.k} x={x} />)}</div>
+        <Link to={incidentsLink(area, { waiting: "true" })} className={`fig-callout ${f.waiting ? "late" : "ok"}`} data-testid="fig-waiting">
+          {f.waiting ? <TriangleAlert size={16} aria-hidden="true" /> : <CircleCheck size={16} aria-hidden="true" />}
+          {f.waiting ? <span><b>{f.waiting}</b> {t("dashboard.figure.waiting")}</span> : <span>{t("dashboard.waiting_none")}</span>}
+        </Link>
+      </section>
+
+      <section className="fig-card fig-notices" aria-labelledby="fig-notices-label">
+        <header className="fig-card-head">
+          <span className="fig-card-icon" aria-hidden="true"><Bell size={18} /></span>
+          <h2 id="fig-notices-label">{t("dashboard.group.notices")}</h2>
+        </header>
+        <Link to="/inbox" className="fig-notice" data-testid="fig-ack">
+          {ack === null ? (
+            <span className="fig-empty" aria-hidden="true"><BellOff size={26} /></span>
+          ) : (
+            <Ring pct={ack} label={`${t("dashboard.figure.ack")}: ${ack}%`} />
+          )}
+          <span className="fig-tile-label">{t("dashboard.figure.ack")}</span>
+          <small>{ack === null ? t("dashboard.ack_none") : t("dashboard.ack_of", { n: f.ack_on_time, total: f.ack_considered })}</small>
+        </Link>
+      </section>
     </div>
   );
 }
@@ -196,6 +294,7 @@ function FigureRow({ f, area, week }: { f: Figures; area: Record<string, string>
 /** Two single-series bar charts of the last weeks: one measure each, the latest week marked. */
 function Trend({ data }: { data: Overview }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [table, setTable] = useState(false);
   return (
     <section className="panel trend" data-testid="trend" aria-labelledby="trend-title">
@@ -207,6 +306,7 @@ function Trend({ data }: { data: Overview }) {
           </button>
         )}
       </div>
+      {!isFieldOfficer(user) && <Link to={`/analytics${query(data.filters)}`} className="small trend-more" data-testid="open-analytics">{t("dashboard.more_analysis")}</Link>}
       {data.trend.length === 0 ? (
         <p className="muted small">{t("dashboard.no_week")}</p>
       ) : table ? (

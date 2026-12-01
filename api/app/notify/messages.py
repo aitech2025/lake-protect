@@ -69,6 +69,9 @@ TEXT = {
         "flag.citizen": "Reported by a citizen ({channel}), reference {ref}. Their words and photos are on the incident page.\n",
         "satellite_review.subject": "Satellite review of incident {code} at {asset}: {result}",
         "satellite_review.body": "{summary}.\n\nAsset: {asset}, {area}.\nThe before and after images are on the incident page:\n{link}",
+        "image_series.subject": "Satellite images ready for incident {code} at {asset}: {n} picture(s), {start} to {end}",
+        "image_series.body": "{n} picture(s) of the place, {start} to {end}, are ready to compare.\n{detail}\n\nAsset: {asset}, {area}.\nOpen the incident page:\n{link}",
+        "image_series.failed_subject": "Satellite images for incident {code} at {asset} could not be fetched",
         "review.change_found": "a change is visible",
         "review.no_change": "no change visible yet",
         "review.no_clear_look": "no clear image yet",
@@ -126,6 +129,9 @@ TEXT = {
         "flag.citizen": "ఒక పౌరుడు తెలిపారు ({channel}), సూచిక {ref}. వారి మాటలు, ఫోటోలు సంఘటన పేజీలో ఉన్నాయి.\n",
         "satellite_review.subject": "సంఘటన {code} ({asset}) ఉపగ్రహ పరిశీలన: {result}",
         "satellite_review.body": "{summary}.\n\nఆస్తి: {asset}, {area}.\nముందు, తర్వాతి చిత్రాలు సంఘటన పేజీలో ఉన్నాయి:\n{link}",
+        "image_series.subject": "సంఘటన {code} ({asset}) ఉపగ్రహ చిత్రాలు సిద్ధం: {n} చిత్రాలు, {start} నుండి {end}",
+        "image_series.body": "ప్రదేశం యొక్క {n} చిత్రాలు, {start} నుండి {end} వరకు, పోల్చడానికి సిద్ధంగా ఉన్నాయి.\n{detail}\n\nఆస్తి: {asset}, {area}.\nసంఘటన పేజీని తెరవండి:\n{link}",
+        "image_series.failed_subject": "సంఘటన {code} ({asset}) ఉపగ్రహ చిత్రాలు తేలేకపోయాము",
         "review.change_found": "మార్పు కనిపిస్తోంది",
         "review.no_change": "ఇంకా మార్పు కనిపించలేదు",
         "review.no_clear_look": "ఇంకా స్పష్టమైన చిత్రం లేదు",
@@ -249,6 +255,11 @@ def compose(kind: str, language: str, p: dict) -> Message:
 
             flags = t(language, "flag.citizen", ref=p["report_ref"], channel=ctexts.pick(ctexts.CHANNEL.get(p.get("report_channel"), {"en": ""}), language)) + flags
         return Message(t(language, "incident_opened.subject", **values), t(language, "incident_opened.body", flags=flags, **values))
+    if kind == "satellite_review" and p.get("image_series"):  # images an official asked for (D-074)
+        s = p["image_series"]
+        extra = {"n": s.get("frames", 0), "start": s.get("start", ""), "end": s.get("end", ""), "detail": s.get("detail") or ""}
+        subject_key = "image_series.subject" if s.get("status") == "done" else "image_series.failed_subject"
+        return Message(t(language, subject_key, **extra, **values), t(language, "image_series.body", **extra, **values))
     if kind == "satellite_review":
         result = t(language, f"review.{p.get('review_result') or 'failed'}")
         return Message(t(language, "satellite_review.subject", result=result, **values), t(language, "satellite_review.body", **values))

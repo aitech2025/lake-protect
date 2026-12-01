@@ -1,4 +1,8 @@
-# GeoGuard prototype (formerly Lake Protect; the project and image names keep the old name, D-061). `docker compose up` on one machine (CONTEXT.md section 11).
+# GeoGuard prototype (formerly Lake Protect; the project and image names keep the old name, D-061).
+# One command starts every service (D-080):
+#   docker compose up -d --build
+# db, api, notifier, web, the weekly screener and the reviewer. Each restarts on its own after a crash
+# or a Docker restart. Only the browser tests (profile e2e) stay out: they write test records.
 # Secrets come from .env (see .env.example). Named volumes keep database files, evidence
 # packs and node_modules out of the OneDrive folder.
 name: lakeprotect
@@ -27,6 +31,9 @@ x-api-env: &api-env
   # Ask GeoGuard (D-071): off until a key is set. Questions and the matching records' metadata go to Anthropic.
   LP_ANTHROPIC_API_KEY: ${LP_ANTHROPIC_API_KEY:-}
   LP_COPILOT_MODEL: ${LP_COPILOT_MODEL:-claude-opus-5-5}
+  # ISRO's Bhoonidhi catalogue (D-074): the State's account, for image series. Empty: not used.
+  LP_BHOONIDHI_USER: ${LP_BHOONIDHI_USER:-}
+  LP_BHOONIDHI_PASSWORD: ${LP_BHOONIDHI_PASSWORD:-}
 
 services:
   db:
@@ -37,6 +44,7 @@ services:
       POSTGRES_DB: ${LP_DB_NAME}
     ports:
       - "127.0.0.1:${LP_DB_PORT:-5544}:5432"
+    restart: unless-stopped
     volumes:
       - lp_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -52,6 +60,7 @@ services:
       dockerfile: api/Dockerfile
     image: lakeprotect-api:dev
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /srv/api/app"
+    restart: unless-stopped
     environment: *api-env
     ports:
       - "127.0.0.1:${LP_API_PORT:-8100}:8000"
@@ -77,6 +86,7 @@ services:
   notifier:
     image: lakeprotect-api:dev
     command: python -m app.notify run --every 60
+    restart: unless-stopped
     environment: *api-env
     volumes:
       - ./api:/srv/api
@@ -92,20 +102,23 @@ services:
       args:
         LP_BASEMAP_STYLE: ${LP_BASEMAP_STYLE:-}  # D-068: empty = OpenFreeMap street map, "offline" = local files only
     image: lakeprotect-web:dev
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${LP_WEB_PORT:-8180}:80"
     depends_on:
       api:
         condition: service_healthy
 
-  # The weekly screen from space (needs internet, so it has its own profile and is never part of
-  # the offline demo): docker compose --profile screen up -d screener
+  # The weekly screen from space, every 168 hours. After a restart it waits until a week has passed
+  # since the last screen instead of screening again (D-080). For a screen now:
+  #   docker compose run --rm screener lp screen
+  # It needs internet; without it the run fails, is logged, and is tried at the next week.
   screener:
-    profiles: ["screen"]
     build:
       context: .
       dockerfile: pipeline/Dockerfile
     image: lakeprotect-screener:dev
+    restart: unless-stopped
     environment:
       LP_API_URL: http://api:8000
       LP_PIPELINE_TOKEN: ${LP_PIPELINE_TOKEN:?set in .env}
@@ -119,19 +132,23 @@ services:
       api:
         condition: service_healthy
 
-  # Satellite review of citizens' reports (D-063): the newest Sentinel-2 looks at each reported
-  # place, within minutes of the report. Needs internet, like the screener:
-  # docker compose --profile screen up -d reviewer
+  # Satellite review of citizens' reports (D-063) and the image series officials ask for (D-074):
+  # checked every 15 seconds. Needs internet for the images; without it each request is retried and
+  # then marked as not fetched, and the desk keeps working.
   reviewer:
-    profiles: ["screen"]
     image: lakeprotect-screener:dev
-    command: lp review-reports --every 300
+    command: lp review-reports --every 15
+    restart: unless-stopped
     environment:
       LP_API_URL: http://api:8000
       LP_PIPELINE_TOKEN: ${LP_PIPELINE_TOKEN:?set in .env}
       LP_CACHE_DIR: /var/lp/cache
+      PYTHONPATH: /srv/pipeline
+      LP_BHOONIDHI_USER: ${LP_BHOONIDHI_USER:-}
+      LP_BHOONIDHI_PASSWORD: ${LP_BHOONIDHI_PASSWORD:-}
     volumes:
       - lp_cache:/var/lp/cache
+      - ./pipeline/lake_protect:/srv/pipeline/lake_protect:ro
     depends_on:
       api:
         condition: service_healthy

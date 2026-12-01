@@ -32,6 +32,7 @@ from app.audit import chain
 from app.models import SatelliteSource, User
 
 PURPOSES = ("screen_optical", "screen_radar", "sharper")
+ISRO_KEY = "isro_nrsc"  # the ISRO source (migration 0013), read through Bhoonidhi (D-074)
 FIELDS = ("name", "provider", "purpose", "resolution_m", "revisit_days", "stac_url", "collection", "max_scene_cloud_pct",
           "price_usd_per_sq_km", "min_order_sq_km", "licence_notice", "notes", "active")
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,40}$")
@@ -222,4 +223,12 @@ def for_pipeline(db: Session) -> dict:
         s = db.scalar(select(SatelliteSource).where(SatelliteSource.purpose == purpose, SatelliteSource.active.is_(True)))
         out[purpose] = None if s is None else {k: _num(getattr(s, k)) for k in
                                                ("key", "name", "stac_url", "collection", "max_scene_cloud_pct", "licence_notice", "resolution_m")}
+    # ISRO's Bhoonidhi catalogue for image series (D-074): the ISRO source, when it is on. Its collection
+    # field may list Bhoonidhi collections, separated by commas.
+    isro = db.scalar(select(SatelliteSource).where(SatelliteSource.key == ISRO_KEY))
+    out["isro"] = None if isro is None or not isro.active else {
+        "key": isro.key, "name": isro.name,
+        "collections": [c.strip() for c in (isro.collection or "").split(",") if c.strip()],
+        "licence_notice": isro.licence_notice,
+    }
     return out

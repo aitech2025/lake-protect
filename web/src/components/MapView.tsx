@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Focus } from "lucide-react";
-import { API_BASE } from "../api";
 import { HYDERABAD, SATELLITE, worldStyle } from "./worldStyle";
 
 export type Pin = { id: number | string; lon: number; lat: number; colour: string; label?: string; big?: boolean; onClick?: () => void };
@@ -23,12 +22,7 @@ type Props = {
   draft?: [number, number][];
   draftClosed?: boolean;
   onMapClick?: (lngLat: [number, number]) => void;
-  /**
-   * The world map (D-068): a street map on a globe that opens fitted to the locations (Hyderabad
-   * when there are none) and zooms out to Telangana, India and the Earth.
-   */
-  world?: boolean;
-  /** Panels drawn over the map (heading, legend, note): a world map fits the locations clear of them. */
+  /** Panels drawn over the map (heading, legend, note): the map fits the locations clear of them. */
   avoid?: RefObject<HTMLElement | null>[];
   /** Keep the drawn map so the browser can print it (the monthly page, D-070). */
   printable?: boolean;
@@ -37,28 +31,6 @@ type Props = {
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const CONFIRMED = ["physically_marked", "final_notification", "surveyed_agency"];
 const BASE_KEY = "lp.basemap";
-
-// Offline style: local tiles, no glyphs or sprites, so no request leaves the machine. The base map is
-// Sentinel-2 at 10 m, made by `lp basemap` (the drawn demo map is removed, D-065). Zoom 14 is the
-// finest level made, so closer views enlarge it rather than suggest detail the data does not have.
-const STYLE: maplibregl.StyleSpecification = {
-    version: 8,
-    sources: {
-      base: {
-        type: "raster",
-        tiles: [`${API_BASE}/tiles/s2/{z}/{x}/{y}.jpg`],
-        tileSize: 256,
-        minzoom: 9,
-        maxzoom: 14,
-        attribution: "",
-      },
-    },
-    layers: [
-      { id: "bg", type: "background", paint: { "background-color": "#17293b" } },
-      { id: "base", type: "raster", source: "base" },
-    ],
-};
-const CENTRE: [number, number] = [78.47, 17.41];
 
 function withCertainty(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
   return {
@@ -129,7 +101,9 @@ function savedBase(): boolean {
   }
 }
 
-export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, height = "100%", testId, draft, draftClosed = false, onMapClick, world = false, avoid, printable = false }: Props) {
+export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, height = "100%", testId, draft, draftClosed = false, onMapClick, avoid, printable = false }: Props) {
+  // Every map is the world map (D-068, D-076): a street map on a globe that opens fitted to what it
+  // shows (Hyderabad when there is nothing) and zooms out to Telangana, India and the Earth.
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -140,9 +114,9 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
   const markers = useRef<maplibregl.Marker[]>([]);
   const loaded = useRef(false);
   const [generation, setGeneration] = useState(0);
-  // The world map: whether the online street map loaded, and the viewer's Map/Satellite choice.
+  // Whether the online street map loaded, and the viewer's Map/Satellite choice.
   const [online, setOnline] = useState(false);
-  const [satellite, setSatellite] = useState(() => world && savedBase());
+  const [satellite, setSatellite] = useState(savedBase);
   const [tools] = useState(() => {
     const el = document.createElement("div");
     el.className = "maplibregl-ctrl map-tools";
@@ -152,18 +126,16 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
   const target = useRef<{ box: Box; padding: number; maxZoom: number } | null>(null);
   const moved = useRef(false);
 
-  /** Fit a box; a world map picks the padding that keeps every panel clear and shows it largest. */
+  /** Fit a box, with the padding that keeps every panel clear and shows it largest. */
   const fitTo = (m: maplibregl.Map, duration = 0) => {
     const f = target.current;
     if (!f) return;
     let padding: Padding = uniform(f.padding);
-    if (world) {
-      const panels = [m.getContainer().querySelector<HTMLElement>(".maplibregl-ctrl-top-right"), ...(avoidRef.current ?? []).map((r) => r.current)].filter((el): el is HTMLElement => !!el);
-      let best = -Infinity;
-      for (const option of clearances(m.getContainer(), panels).map((o) => roomFor(m, o))) {
-        const zoom = m.cameraForBounds(f.box, { padding: option, maxZoom: f.maxZoom })?.zoom ?? -Infinity;
-        if (zoom > best) { best = zoom; padding = option; }
-      }
+    const panels = [m.getContainer().querySelector<HTMLElement>(".maplibregl-ctrl-top-right"), ...(avoidRef.current ?? []).map((r) => r.current)].filter((el): el is HTMLElement => !!el);
+    let best = -Infinity;
+    for (const option of clearances(m.getContainer(), panels).map((o) => roomFor(m, o))) {
+      const zoom = m.cameraForBounds(f.box, { padding: option, maxZoom: f.maxZoom })?.zoom ?? -Infinity;
+      if (zoom > best) { best = zoom; padding = option; }
     }
     m.fitBounds(f.box, { padding, duration, maxZoom: f.maxZoom });
   };
@@ -179,11 +151,11 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       const mm = new maplibregl.Map({
         container, style, attributionControl: { compact: true }, maxZoom: 18,
         ...(printable ? { canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
-        ...(world ? { bounds: HYDERABAD, fitBoundsOptions: { padding: 28 } } : { center: CENTRE, zoom: 10 }),
+        bounds: HYDERABAD, fitBoundsOptions: { padding: 28 },
       });
       m = mm;
       mm.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-      if (world) mm.addControl({ onAdd: () => tools, onRemove: () => tools.remove() }, "top-right");
+      mm.addControl({ onAdd: () => tools, onRemove: () => tools.remove() }, "top-right");
       mm.on("load", () => {
         mm.addSource("boundaries", { type: "geojson", data: EMPTY });
         mm.addSource("changes", { type: "geojson", data: EMPTY });
@@ -213,20 +185,18 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       map.current = mm;
       setGeneration((g) => g + 1);
       // The container can change size without the window resizing (sidebar, panels, layout), so follow
-      // it; a world map the viewer has not moved fits its locations again.
+      // it; a map the viewer has not moved fits its locations again.
       observer = new ResizeObserver(() => {
         mm.resize();
-        if (world && !moved.current) fitTo(mm);
+        if (!moved.current) fitTo(mm);
       });
       observer.observe(container);
     };
-    if (world) {
-      void worldStyle().then((w) => {
-        if (cancelled) return;
-        setOnline(w.online);
-        start(w.style);
-      });
-    } else start(STYLE);
+    void worldStyle().then((w) => {
+      if (cancelled) return;
+      setOnline(w.online);
+      start(w.style);
+    });
     return () => {
       cancelled = true;
       observer?.disconnect();
@@ -234,7 +204,7 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       map.current = null;
       loaded.current = false;
     };
-    // The map is made once; `world` and `tools` do not change for a mounted map.
+    // The map is made once; `tools` does not change for a mounted map.
   }, []);
 
   useEffect(() => {
@@ -245,12 +215,11 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       (m.getSource("changes") as maplibregl.GeoJSONSource | undefined)?.setData(changes as never);
       const shapes = fit ?? bboxOf([boundaries, changes]);
       const pinBox = pins.length ? bboxOf([{ type: "FeatureCollection", features: pins.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) }]) : null;
-      // Pins alone stay at district scale; shapes may zoom in to street level. A world map with
-      // nothing to show opens on Hyderabad.
+      // Pins alone stay at district scale; shapes may zoom in to street level. Nothing to show opens
+      // on Hyderabad.
       target.current = shapes ? { box: shapes, padding: 48, maxZoom: 16.5 }
         : pinBox ? { box: pinBox, padding: 60, maxZoom: 14 }
-        : world ? { box: HYDERABAD, padding: 28, maxZoom: 14 }
-        : null;
+        : { box: HYDERABAD, padding: 28, maxZoom: 14 };
       moved.current = false;
       fitTo(m);
     };
@@ -273,7 +242,7 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
 
   useEffect(() => {
     const m = map.current;
-    if (!m || !world || !online) return;
+    if (!m || !online) return;
     const apply = () => {
       if (m.getLayer(SATELLITE)) m.setLayoutProperty(SATELLITE, "visibility", satellite ? "visible" : "none");
     };
@@ -284,7 +253,7 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
     } catch {
       /* storage blocked: the choice lasts for this page only */
     }
-  }, [satellite, online, world, generation]);
+  }, [satellite, online, generation]);
 
   useEffect(() => {
     const m = map.current;
@@ -304,9 +273,12 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
       dot.style.background = p.colour;
       dot.setAttribute("aria-hidden", "true");
       el.appendChild(dot);
-      if (p.label && p.big) {
+      // Every named pin carries its name: a big pin shows it (until there are many); any other shows it
+      // while the pointer is on the dot or it has keyboard focus, and hides it again after (D-078).
+      if (p.label) {
         const label = document.createElement("div");
-        label.className = "pin-label";
+        label.className = p.big ? "pin-label" : "pin-label on-hover";
+        label.setAttribute("aria-hidden", "true");
         label.textContent = p.label;
         el.appendChild(label);
       }
@@ -326,8 +298,8 @@ export function MapView({ boundaries = EMPTY, changes = EMPTY, pins = [], fit, h
 
   return (
     <>
-      <div ref={ref} className={world ? "world-map" : undefined} style={{ height, width: "100%" }} data-testid={testId} />
-      {world && createPortal(
+      <div ref={ref} className="world-map" style={{ height, width: "100%" }} data-testid={testId} />
+      {createPortal(
         <>
           <div className="maplibregl-ctrl-group">
             <button type="button" onClick={refit} title={t("map.fit")} aria-label={t("map.fit")} data-testid="map-fit">

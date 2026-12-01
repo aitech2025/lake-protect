@@ -239,3 +239,22 @@ def test_a_failing_digest_never_fails_the_stored_run(client, db, monkeypatch):
     assert resp.status_code == 201 and resp.json()["digests"] == 0
     assert db.scalar(text("SELECT count(*) FROM screen_runs WHERE id = :i"), {"i": resp.json()["run_id"]}) == 1
     assert db.scalar(text("SELECT count(*) FROM audit_log WHERE action = 'notify.digest_failed'")) == 1
+
+
+def test_the_screener_can_ask_when_the_last_screen_ran(db, client, monkeypatch):
+    """D-080: the scheduled screener waits out the week after a restart."""
+    import datetime as dt
+
+    from app.config import settings
+    from app.models import ScreenRun
+
+    monkeypatch.setattr(settings, "pipeline_token", "t")
+    assert client.get("/pipeline/last-run").status_code in (401, 403, 422)  # the token only
+    assert client.get("/pipeline/last-run", headers={"X-Pipeline-Token": "t"}).json() == {"last": None}
+    at = dt.datetime(2026, 11, 26, 7, tzinfo=dt.timezone.utc)
+    for when, demo in ((at, False), (at + dt.timedelta(days=1), True)):  # a demo run does not count
+        db.add(ScreenRun(as_of=when.date(), rule_version="t", rules_sha256="a" * 64, collection="test", started_at=when,
+                         finished_at=when, assets_total=1, outcomes={}, is_demo=demo))
+    db.flush()
+    last = client.get("/pipeline/last-run", headers={"X-Pipeline-Token": "t"}).json()["last"]
+    assert last["as_of"] == "2026-11-26" and last["finished_at"].startswith("2026-11-26T07:00")

@@ -46,10 +46,8 @@ def list_reports(status: str | None = None, channel: str | None = None,
                  user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     from sqlalchemy import text as sql_text
 
+    # The WhatsApp simulator's reports are listed too, marked as tests, by the same area rule (D-077).
     q = select(CitizenReport)
-    # The admin also sees the reports the WhatsApp simulator made, marked as tests (D-070); nobody else does.
-    if user.role != Role.admin.value:
-        q = q.where(CitizenReport.is_demo.is_(False))
     if not access.statewide(user):
         q = q.where(sql_text(access.report_sql(user, "citizen_reports")))
     if status == "open":

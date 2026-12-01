@@ -205,6 +205,8 @@ html[lang="te"] .title-s, html[lang="te"] .title-xs { line-height: 1.55; }
 .nav-item.active .nav-icon { color: var(--accent); }
 .nav-item > span:not(.nav-count) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: var(--r-sm); background: var(--open-tint); color: var(--open-ink); font: 500 var(--fs-xs)/20px var(--font-mono); text-align: center; font-variant-numeric: tabular-nums; }
+/* Nothing waiting: the number stays, quietly (D-077). */
+.nav-count.zero { background: var(--muted-tint); color: var(--muted-ink); }
 .rail-foot { display: grid; gap: 2px; margin-top: 8px; padding: 12px 10px 4px; border-top: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-xs); line-height: 1.45; }
 .rail-foot b { color: var(--text-2); font-weight: 500; }
 .rail-foot a { color: inherit; text-decoration: none; }
@@ -216,6 +218,7 @@ html[lang="te"] .title-s, html[lang="te"] .title-xs { line-height: 1.55; }
 .is-collapsed .brand-copy, .is-collapsed .nav-group-label, .is-collapsed .nav-item > span:not(.nav-count), .is-collapsed .rail-foot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .is-collapsed .nav-item { justify-content: center; padding-inline: 0; }
 .is-collapsed .nav-count { position: absolute; top: -2px; right: -2px; min-width: 18px; padding: 0 4px; line-height: 16px; font-size: 10px; background: var(--open-dot); color: #fff; }
+.is-collapsed .nav-count.zero { display: none; }
 .is-collapsed .nav-group { padding-top: 6px; border-top: 1px solid var(--line); }
 .is-collapsed .nav-group:first-child { border-top: 0; padding-top: 0; }
 
@@ -701,6 +704,34 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
 .timeline li::before { content: ""; position: absolute; left: -5px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--text-3); }
 .timeline li:first-child::before { border-color: var(--accent); background: var(--accent); }
+/* The full history: closed until asked for (D-078). */
+.history-panel > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
+.history-panel > summary::-webkit-details-marker { display: none; }
+.history-panel > summary h2::before { content: "▸"; display: inline-block; width: 1em; color: var(--text-3); transition: transform var(--t-fast) var(--ease); }
+.history-panel[open] > summary h2::before { transform: rotate(90deg); }
+.history-panel > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+/* The incident as a thread of events (D-078). */
+.incident-thread .thread-more { margin-top: 8px; }
+.thread { list-style: none; margin: 10px 0 0; padding: 0; }
+.thread-day { margin: 10px 0 8px 44px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; color: var(--text-3); text-transform: uppercase; }
+.thread-item:first-child .thread-day { margin-top: 0; }
+.thread-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; }
+.thread-row::before { content: ""; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--line); }
+.thread-item:last-child .thread-row { padding-bottom: 0; }
+.thread-item:last-child .thread-row::before { display: none; }
+.thread-dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text-2); }
+.thread-dot svg { width: 16px; height: 16px; }
+.tone-citizen .thread-dot { background: var(--ok-tint); color: var(--ok-ink); border-color: transparent; }
+.tone-notify .thread-dot { background: var(--info-tint); color: var(--info-ink); border-color: transparent; }
+.tone-ack .thread-dot { background: var(--ok-tint); color: var(--ok-ink); border-color: transparent; }
+.tone-field .thread-dot { background: var(--review-tint); color: var(--review-ink); border-color: transparent; }
+.tone-decision .thread-dot { background: var(--open-tint); color: var(--open-ink); border-color: transparent; }
+.tone-sat .thread-dot { background: var(--accent-tint); color: var(--accent); border-color: transparent; }
+.thread-item.latest .thread-dot { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-tint); }
+.thread-body { min-width: 0; padding-top: 5px; }
+.thread-title { margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.thread-meta { margin: 2px 0 0; font-size: var(--fs-xs); color: var(--text-3); }
+.thread-note { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--line-strong); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--surface-2); font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
 .timeline li.miss::before { border-color: var(--open-dot); }
 .timeline li b { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 500; }
 .obs-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; font-size: var(--fs-sm); }
@@ -999,6 +1030,7 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
   .shell .brand-copy, .shell .nav-group-label, .shell .nav-item > span:not(.nav-count), .shell .rail-foot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shell .nav-item { justify-content: center; padding-inline: 0; }
   .shell .nav-count { position: absolute; top: -2px; right: -2px; min-width: 18px; padding: 0 4px; line-height: 16px; font-size: 10px; background: var(--open-dot); color: #fff; }
+  .shell .nav-count.zero { display: none; }
   .shell .nav-group { padding-top: 6px; border-top: 1px solid var(--line); }
   .shell .nav-group:first-child { border-top: 0; padding-top: 0; }
   .desktop-toggle { display: none; }
@@ -1015,6 +1047,7 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
   .is-collapsed .nav-item { justify-content: flex-start; padding-inline: 10px; }
   .is-collapsed .brand { justify-content: flex-start; padding-inline: 8px; }
   .is-collapsed .nav-count { position: static; background: var(--open-tint); color: var(--open-ink); }
+  .is-collapsed .nav-count.zero { display: inline-block; background: var(--muted-tint); color: var(--muted-ink); }
   .is-collapsed .nav-group { border-top: 0; padding-top: 0; }
   .workspace { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
   .desktop-toggle { display: none; }
@@ -1082,6 +1115,9 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 /* 18. Refinements from the first visual pass -------------------------------------------------- */
 .many-labels .pin-label { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
 .many-labels .pin-wrap:hover .pin-label, .many-labels .pin-wrap:focus-visible .pin-label { opacity: 1; }
+/* A dot's name appears only while the pointer is on it (or it has focus), and goes when it leaves (D-078). */
+.pin-label.on-hover { opacity: 0; visibility: hidden; transition: opacity var(--t-fast) var(--ease), visibility 0s linear var(--t-fast); }
+.pin-wrap:hover .pin-label.on-hover, .pin-wrap:focus-visible .pin-label.on-hover { opacity: 1; visibility: visible; transition: opacity var(--t-fast) var(--ease), visibility 0s; }
 .pin-wrap:hover, .pin-wrap:focus-visible { z-index: 4; }
 .toolbar-row .field { flex: 1 1 150px; max-width: 230px; }
 .login-imagery img { width: 257px; height: 257px; margin: 0 -1px -1px 0; }
@@ -1169,3 +1205,42 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 .copilot-ask { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 0; background: var(--surface); }
 .copilot-ask textarea { width: 100%; resize: vertical; min-height: 52px; padding: 10px 12px; border: 1px solid var(--line-control); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; }
 @media (prefers-reduced-motion: reduce) { .copilot-thinking::after { animation: none; } }
+
+/* Directions to a place in Google Maps (D-073). */
+.navigate { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.navigate-coords { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
+.navigate-coords > svg { width: 15px; height: 15px; color: var(--text-3); }
+.navigate .icon-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text-2); cursor: pointer; }
+.navigate .icon-btn svg { width: 14px; height: 14px; }
+.navigate .btn svg { width: 15px; height: 15px; }
+.detail-place { margin-top: 6px; }
+
+/* Image series (D-074): the latest and past months of pictures of an incident's place. */
+.image-series { display: grid; gap: 12px; margin-top: 16px; }
+.image-series h2 { display: flex; align-items: center; gap: 8px; }
+.image-series h2 svg { width: 18px; height: 18px; color: var(--text-3); }
+.series-form { display: grid; grid-template-columns: minmax(140px, 0.4fr) minmax(0, 1fr); gap: 10px 14px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.series-form .wide { grid-column: 1 / -1; }
+.series { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.series-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.series-waiting::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--review-dot); animation: pulse-dots 1.4s ease-in-out infinite; }
+.series-strip { list-style: none; margin: 0; padding: 0 0 4px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 180px); gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; }
+.series-strip li { display: grid; gap: 4px; scroll-snap-align: start; }
+.series-thumb { display: block; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow: hidden; background: var(--imagery-bg); cursor: zoom-in; aspect-ratio: 1; }
+.series-thumb:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.series-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.series-cap { display: grid; font-size: var(--fs-xs); color: var(--text-2); }
+.series-cap b { color: var(--text); font-size: var(--fs-sm); }
+.series-isro summary { cursor: pointer; color: var(--accent); }
+/* The two views of a series (D-078): standard (Sentinel-2) and close-up (Bhoonidhi). */
+.series-view { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.series-kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.series-kind svg { width: 15px; height: 15px; align-self: center; color: var(--text-3); }
+.series-kind small { font-weight: 400; color: var(--text-3); }
+.series-lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(8 12 10 / 0.78); }
+.series-lightbox figure { display: grid; gap: 8px; justify-items: center; max-width: min(92vw, 720px); margin: 0; padding: 12px; border-radius: var(--r-lg); background: var(--surface); }
+.series-big { display: block; width: min(86vw, 640px); height: auto; border-radius: var(--r-md); }
+.series-lightbox figcaption { font-size: var(--fs-sm); text-align: center; color: var(--text-2); }
+@media (max-width: 640px) { .series-form { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .series-waiting::before { animation: none; } }
+.bhoonidhi { display: grid; gap: 8px; margin-bottom: 16px; }

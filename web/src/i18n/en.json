@@ -34,7 +34,8 @@
       "investigations": "Casework",
       "registry": "Places and records",
       "data": "Data and oversight",
-      "admin": "Administration"
+      "admin": "Administration",
+      "analysis": "Analysis"
     },
     "registry": "Registry",
     "system": "System status",
@@ -43,7 +44,8 @@
     "breadcrumb": "Current page",
     "switch_language": "Switch language",
     "field_visits": "My field visits",
-    "ask": "Ask GeoGuard"
+    "ask": "Ask GeoGuard",
+    "analytics": "Analysis and reports"
   },
   "login": {
     "title": "Sign in with a demo account",
@@ -312,7 +314,12 @@
     "notify.incident_assigned": "Field officer notified",
     "notify.field_reported": "District officers told of the field report",
     "notify.recommended": "Senior officials asked to approve",
-    "notify.returned": "Returned with a note"
+    "notify.returned": "Returned with a note",
+    "incident.image_series_requested": "Satellite images requested",
+    "incident.image_series_done": "Satellite images ready",
+    "incident.image_series_failed": "Satellite images could not be fetched (worker will retry)",
+    "citizen.incident_opened": "Incident opened from a citizen's report",
+    "incident.image_series_standard": "Standard view of the satellite images ready"
   },
   "notify": {
     "reviewer": "reviewer",
@@ -769,7 +776,8 @@
       "CLOSED_LEGACY": "Closed by the legal check: first seen on or before the baseline date. Recorded, not an incident.",
       "CLOSED_AUTHORISED": "Closed by the legal check: it matches authorised works or a permit.",
       "CLOSED_OUT_OF_SCOPE": "Closed by the legal check: outside the boundary, buffer and watch ring."
-    }
+    },
+    "tabs": "Timeline and satellite images"
   },
   "weeks": {
     "title": "Week by week",
@@ -847,7 +855,8 @@
       "waiting": "waiting over 14 days",
       "confirmed": "confirmed, being acted on",
       "ack": "notifications acknowledged within 24 hours",
-      "awaiting_approval": "awaiting the senior official's approval"
+      "awaiting_approval": "awaiting the senior official's approval",
+      "citizen": "reported by citizens, to decide"
     },
     "tone": {
       "waiting": "Waiting over 14 days",
@@ -895,12 +904,21 @@
     "legend": "Map legend",
     "as_chart": "Show as chart",
     "table_hint": "Numbers open the incidents behind them",
-    "on_field_visit": "{{n}} on a field visit"
+    "on_field_visit": "{{n}} on a field visit",
+    "more_analysis": "Longer trends, charts and reports: Analysis and reports",
+    "week_chip": "Week {{week}}",
+    "spark": "Last {{n}} weeks",
+    "of_total": "{{n}} of {{total}}",
+    "in_progress": "{{n}} in progress",
+    "stages_label": "Incidents by stage",
+    "waiting_none": "None waiting over 14 days"
   },
   "inbox": {
     "title": "Inbox",
     "lede": "Waiting for your acknowledgement: {{count}}",
     "count_label": "{{count}} waiting for acknowledgement",
+    "count_incidents": "{{count}} open incidents",
+    "count_reports": "{{count}} citizen reports not closed",
     "show": "Show",
     "pending": "Needs acknowledgement",
     "all": "All",
@@ -1428,6 +1446,19 @@
       "changed": "Changed",
       "deleted": "Deleted",
       "switched_off": "Turned off"
+    },
+    "bhoonidhi": {
+      "title": "ISRO Bhoonidhi",
+      "not_set": "Not set up",
+      "source_off": "ISRO source is off",
+      "set": "Account {{user}}",
+      "lede": "Image series (on incidents) search ISRO's Bhoonidhi catalogue for Resourcesat and other scenes over the place, and can fetch the newest LISS-IV image at 5 m. The account is the State's; GeoGuard never stores or shows the password.",
+      "collections_source": "Collections searched (set on the ISRO source below):",
+      "collections_default": "Collections searched (the default; set others in the ISRO source's collection field, separated by commas):",
+      "how": "To set it up, add LP_BHOONIDHI_USER and LP_BHOONIDHI_PASSWORD to .env, then restart the API and the reviewer service.",
+      "test": "Test the connection",
+      "ok": "Signed in; {{n}} collections visible. Logged out again.",
+      "seen": "Collections this account can see"
     }
   },
   "whatsapp_test": {
@@ -1437,7 +1468,7 @@
     "sender": "Fake sender ID",
     "sender_help": "The simulator only accepts fake IDs beginning with 1555.",
     "test_only": "Test records only.",
-    "isolation": "The admin sees its reports and incidents in Citizen reports and Incidents, marked as a WhatsApp test. They notify no official and stay out of the Overview and monthly totals.",
+    "isolation": "Its reports and incidents are shown, marked as a WhatsApp test, to everyone whose area holds them, and those officials are told in their inbox. No SMS, email or WhatsApp message is sent, and the monthly bulletin and Analysis leave them out.",
     "conversation": "WhatsApp test conversation",
     "simulated_chat": "Local simulation",
     "restart": "Restart chat",
@@ -1560,6 +1591,9 @@
   "asset360": {
     "title": "Asset 360",
     "back": "Locations",
+    "back_reported": "Citizen reported places",
+    "reported_place": "Place reported by a citizen",
+    "reported_note": "A citizen reported this place. It is not on the weekly satellite watch; its incidents and reports are below.",
     "kicker": "Asset 360",
     "sections": "Asset 360 sections",
     "asset_code": "Permanent asset ID",
@@ -1644,7 +1678,8 @@
       "lake": "Lake",
       "revenue_parcel": "Revenue parcel",
       "water_body": "Water body",
-      "government_land": "Government land"
+      "government_land": "Government land",
+      "citizen_reported": "Reported by a citizen"
     },
     "add_asset": "Add a registered asset",
     "add_asset_help": "A registered asset carries a permanent code. Places reported by citizens stay under Reported places until verified.",
@@ -1962,5 +1997,173 @@
       "court": "Court",
       "hearing": "Next hearing"
     }
+  },
+  "navigate": {
+    "go": "Directions",
+    "copy": "Copy the coordinates",
+    "coords": "Latitude, longitude"
+  },
+  "series": {
+    "title": "Satellite images: latest and past months",
+    "lede": "Ask for the latest and past months of satellite images of this place, in two views. The standard view is every clear Sentinel-2 look (10 m, a pass every 5 days); the close-up is the newest clear ISRO LISS-IV picture from Bhoonidhi (5.8 m), sharper but rarer. Cloudy looks are counted, not shown.",
+    "refresh": "Refresh",
+    "months": "Months back",
+    "months_n_one": "{{count}} month",
+    "months_n_other": "{{count}} months",
+    "reason": "Why you need them",
+    "reason_hint": "e.g. The citizen reports soil dumping on the bund since October",
+    "with_isro": "Also fetch the newest ISRO LISS-IV image (5 m, from Bhoonidhi, when the State's account is set up; a large download)",
+    "ask": "Get the images",
+    "when": "The standard view usually arrives within a minute or two; the close-up can take a few minutes more, as each ISRO picture is a large download. Both need the satellite worker running with internet.",
+    "status": {
+      "pending": "Fetching",
+      "done": "Ready",
+      "failed": "Could not fetch",
+      "closeup_coming": "Standard view in; close-up coming"
+    },
+    "window": "{{from}} to {{to}}",
+    "asked_by": "Asked by {{name}}, {{date}}",
+    "why": "Why:",
+    "waiting": "Waiting for the satellite worker. This page checks again every 15 seconds.",
+    "retrying": "The worker could not finish ({{n}} attempt so far); it will try again.",
+    "none_clear": "No clear image of the place in these months: cloud hid it every time. That is not the same as no change.",
+    "pictures": "Images, newest first",
+    "open": "Open the image of {{date}}",
+    "src_s2": "Sentinel-2",
+    "src_isro": "ISRO LISS-IV",
+    "clear": "{{pct}}% clear",
+    "isro_found": "ISRO scenes over the place, in the months asked and the year before ({{n}})",
+    "col": {
+      "date": "Date",
+      "collection": "Collection",
+      "online": "Can be fetched",
+      "clear": "Clear on preview",
+      "id": "Scene",
+      "in_window": "In the months asked"
+    },
+    "yes": "Yes",
+    "order": "Order from Bhoonidhi",
+    "next": "Compare the images, then add a note with what you see. If the place needs watching, add it to the weekly watch from the actions above.",
+    "pixels": "{{m}} m pixels",
+    "close": "Close",
+    "location_title": "Image series asked for at this location",
+    "location_lede": "The latest and past months of satellite images officials asked for on this location's incidents. Ask for one from an incident's page.",
+    "location_none": "None yet.",
+    "standard": "Standard view",
+    "standard_sub": "Sentinel-2 · 10 m · every clear look",
+    "closeup": "Close-up",
+    "closeup_sub": "ISRO LISS-IV from Bhoonidhi · 5.8 m",
+    "standard_wait": "Fetching the standard view. It usually takes a minute or two; this page checks every 5 seconds.",
+    "closeup_wait": "Fetching the close-up. Each ISRO picture is a large download, so this can take a few minutes more.",
+    "closeup_after": "The close-up follows the standard view.",
+    "none_closeup": "No clear close-up in these months or the year before.",
+    "tab": "Satellite images",
+    "quicklook": "Quick look · {{pct}}% clear",
+    "quicklook_title": "Quick look",
+    "older": "Newest clear, before the months asked",
+    "before_short": "Before",
+    "none_closeup_window": "No clear close-up in these months."
+  },
+  "analytics": {
+    "title": "Analysis and reports",
+    "lede": "Weekly or monthly figures from the records, with charts, tables and reports to download.",
+    "pdf": "Download PDF report",
+    "csv": "Download CSV",
+    "print": "Print",
+    "filters": "Report filters",
+    "range": "Period",
+    "ranges": {
+      "13w": "Last 13 weeks",
+      "26w": "Last 26 weeks",
+      "6m": "Last 6 months",
+      "12m": "Last 12 months",
+      "custom": "Choose dates"
+    },
+    "from": "From",
+    "to": "To",
+    "granularity": "Count by",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "land": "Kind of land",
+    "by_week": "by week",
+    "by_month": "by month",
+    "as_table": "Show as a table",
+    "as_chart": "Show as a chart",
+    "period": "Period",
+    "nothing": "Nothing in this period.",
+    "t": {
+      "new": "new incidents",
+      "new_split": "{{s}} satellite, {{c}} citizen",
+      "confirmed": "changes confirmed",
+      "dismissed": "dismissed",
+      "open": "still open",
+      "open_help": "of the new incidents",
+      "days": "median days to a decision",
+      "clear": "weekly looks clear",
+      "reports": "{{n}} citizen reports"
+    },
+    "s": {
+      "satellite": "Satellite screen",
+      "citizen": "Citizen reports",
+      "confirmed": "Confirmed",
+      "dismissed": "Dismissed",
+      "reports": "Reports",
+      "days": "Median days",
+      "clear": "Clear looks",
+      "new": "New incidents"
+    },
+    "c": {
+      "incidents": "New incidents, {{by}}",
+      "decisions": "Decisions, {{by}}",
+      "reports": "Citizen reports, {{by}}",
+      "days": "Median days to a decision, {{by}}",
+      "clear": "Share of weekly looks that were clear, {{by}}",
+      "district": "New incidents by district",
+      "change": "New incidents by what changed",
+      "state": "Where the new incidents stand",
+      "channel": "Citizen reports by channel",
+      "top": "Locations with the most new incidents"
+    },
+    "source": "Every figure comes from GeoGuard's records with no hand edits, counted with the Overview's and monthly page's rules. A satellite change is physical change, not a legal finding."
+  },
+  "thread": {
+    "title": "Timeline",
+    "count_one": "{{count}} event",
+    "count_other": "{{count}} events",
+    "earlier_one": "Show {{count}} earlier event",
+    "earlier_other": "Show {{count}} earlier events",
+    "none": "Nothing recorded yet.",
+    "report_received": "Citizen report {{ref}} received via {{channel}}",
+    "opened_citizen": "Incident opened from the citizen's report",
+    "opened": "Change found, incident opened",
+    "moved": "Moved to: {{to}}",
+    "decided": "Decision: {{to}}",
+    "acknowledged": "Acknowledged",
+    "reviewed": "Reviewed: {{outcome}}",
+    "assigned": "Field visit assigned to {{name}}",
+    "field_reported": "Field report: {{outcome}}",
+    "photos_one": "{{count}} photo",
+    "photos_other": "{{count}} photos",
+    "recommended": "Recommended: {{rec}}",
+    "note": "Note added",
+    "look_asked": "Satellite look requested",
+    "look": {
+      "change_found": "Satellite look: a change is visible",
+      "no_change": "Satellite look: no change visible",
+      "no_clear_look": "Satellite look: no clear image yet",
+      "other": "Satellite look back"
+    },
+    "look_upto": "Images up to {{date}}",
+    "images_asked_one": "Satellite images requested ({{count}} month)",
+    "images_asked_other": "Satellite images requested ({{count}} months)",
+    "images_standard_one": "Standard view ready: {{count}} image",
+    "images_standard_other": "Standard view ready: {{count}} images",
+    "images_ready_one": "Satellite images ready: {{count}}",
+    "images_ready_other": "Satellite images ready: {{count}}",
+    "closeup_ordered": "Sharper close-up imagery ordered",
+    "evidence": "Evidence pack sealed",
+    "notified_plain": "Officials notified",
+    "told": "Told: {{names}}",
+    "citizen_told": "Update sent to the citizen ({{ref}})"
   }
 }

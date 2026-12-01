@@ -78,6 +78,7 @@ export function Inbox() {
           <li key={n.id} className={`note-card${n.needs_ack && !n.acknowledged_at ? " needs" : ""}`} data-testid={`note-${n.kind}`} data-alert-id={n.alert_id ?? undefined}>
             <div className="note-head">
               <span className={`pill ${KIND_CLASS[n.kind]}`}>{t(`inbox.kind.${n.kind}`)}</span>
+              {n.is_demo && <span className="pill review" data-testid="note-whatsapp-test">{t("whatsapp_test.badge")}</span>}
               <span className="small muted">{fmtDateTime(n.created_at, lang)}</span>
             </div>
             <h3>{n.subject}</h3>

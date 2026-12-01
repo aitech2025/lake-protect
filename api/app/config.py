@@ -14,11 +14,16 @@ class Settings(BaseSettings):
     # Shared secret the pipeline sends to POST /candidates. Ingest is off when unset.
     pipeline_token: str | None = None
     # The admin's WhatsApp conversation simulator (D-070): on by default. Its reports and incidents are
-    # flagged is_demo: the admin sees them marked as tests; they notify nobody and stay out of every total.
+    # flagged is_demo: officials whose area holds them see them in the desk, marked as tests, and are told in
+    # the inbox; no outside channel sends them, and the published figures leave them out (D-077).
     enable_whatsapp_simulator: bool = True
     # Ask GeoGuard, the read-only copilot (D-071). Off until a key is given (or ANTHROPIC_API_KEY is set).
     anthropic_api_key: str | None = None
     copilot_model: str = "claude-opus-5-5"
+    # ISRO's Bhoonidhi catalogue (D-074): the State's account, for image series. Never stored or shown.
+    bhoonidhi_user: str | None = None
+    bhoonidhi_password: str | None = None
+    bhoonidhi_url: str = "https://bhoonidhi-api.nrsc.gov.in"
     storage_dir: Path = Path("/var/lp/storage")
     archive_dir: Path = Path("/var/lp/archive")
     data_dir: Path = Path("/srv/data")

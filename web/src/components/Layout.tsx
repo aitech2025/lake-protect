@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity, CalendarRange, ChevronDown, ClipboardList, Database, FolderOpen, Inbox, Landmark, Languages, LayoutGrid, LogOut,
+  Activity, BarChart3, CalendarRange, ChevronDown, ClipboardList, Database, FolderOpen, Inbox, Landmark, Languages, LayoutGrid, LogOut,
   Map as MapIcon, MapPin, Menu, MessageSquareText, MessagesSquare, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Satellite,
   ScanSearch, ShieldCheck, Sparkles, Sun, Users,
 } from "lucide-react";
@@ -20,7 +20,8 @@ const ALL = ["admin", "senior_official", "district_officer", "field_officer"];
 const AREA = ["admin", "senior_official", "district_officer"];
 const STATE = ["admin", "senior_official"];
 const NAV: { to: string; key: string; roles: string[]; icon: Icon }[] = [
-  { to: "/dashboard", key: "nav.dashboard", roles: AREA, icon: LayoutGrid },
+  // Every persona has the Overview; a field officer's covers the places of their visits (D-081).
+  { to: "/dashboard", key: "nav.dashboard", roles: ALL, icon: LayoutGrid },
   { to: "/map", key: "nav.map", roles: ALL, icon: MapIcon },
   { to: "/inbox", key: "nav.inbox", roles: ALL, icon: Inbox },
   { to: "/ask", key: "nav.ask", roles: ALL, icon: Sparkles },
@@ -29,6 +30,7 @@ const NAV: { to: string; key: string; roles: string[]; icon: Icon }[] = [
   { to: "/assets", key: "nav.assets", roles: AREA, icon: MapPin },
   { to: "/registry", key: "nav.registry", roles: STATE, icon: Landmark },
   { to: "/records", key: "nav.records", roles: STATE, icon: FolderOpen },
+  { to: "/analytics", key: "nav.analytics", roles: AREA, icon: BarChart3 },
   { to: "/monthly", key: "nav.monthly", roles: AREA, icon: CalendarRange },
   { to: "/sources", key: "nav.sources", roles: STATE, icon: Database },
   { to: "/satellites", key: "nav.satellites", roles: STATE, icon: Satellite },
@@ -42,7 +44,8 @@ const GROUPS = [
   { key: "nav.group.workspace", items: ["/alerts", "/dashboard", "/map", "/inbox", "/ask"], fieldOnly: true },
   { key: "nav.group.workspace", items: ["/dashboard", "/map", "/inbox", "/ask"] },
   { key: "nav.group.investigations", items: ["/alerts", "/reports"] },
-  { key: "nav.group.registry", items: ["/assets", "/registry", "/records", "/monthly"] },
+  { key: "nav.group.registry", items: ["/assets", "/registry", "/records"] },
+  { key: "nav.group.analysis", items: ["/analytics", "/monthly"] },
   { key: "nav.group.data", items: ["/sources", "/satellites", "/audit", "/system"] },
   { key: "nav.group.admin", items: ["/officials", "/whatsapp-test", "/citizen-operations"] },
 ];
@@ -51,10 +54,13 @@ const COUNT_EVENT = "lp:notify-count";
 /** Pages that acknowledge a notification call this, so the navigation count updates at once. */
 export function notifyCountChanged(): void { window.dispatchEvent(new Event(COUNT_EVENT)); }
 
-function useUnacknowledged(): number {
+type NavCounts = { inbox: number; incidents: number; reports: number | null };
+
+/** The numbers beside Inbox, Incidents and Citizen reports (D-077): counted on the server with each page's access rule. */
+function useNavCounts(): NavCounts | null {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const [n, setN] = useState(0);
+  const [n, setN] = useState<NavCounts | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((x) => x + 1);
@@ -65,7 +71,7 @@ function useUnacknowledged(): number {
   useEffect(() => {
     if (!user) return;
     let live = true;
-    api<{ unacknowledged: number }>("/notifications/count").then((r) => live && setN(r.unacknowledged)).catch(() => undefined);
+    api<NavCounts>("/nav/counts").then((r) => live && setN(r)).catch(() => undefined);
     return () => { live = false; };
   }, [user, pathname, tick]);
   return n;
@@ -157,7 +163,16 @@ export function Layout() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const unacknowledged = useUnacknowledged();
+  const counts = useNavCounts();
+  const unacknowledged = counts?.inbox ?? 0;
+  // Each count, with its spoken label: Inbox waits for acknowledgement, Incidents are open, reports not closed.
+  const countFor = (to: string): { n: number; label: string } | null => {
+    if (!counts) return null;
+    if (to === "/inbox") return { n: counts.inbox, label: t("inbox.count_label", { count: counts.inbox }) };
+    if (to === "/alerts") return { n: counts.incidents, label: t("inbox.count_incidents", { count: counts.incidents }) };
+    if (to === "/reports" && counts.reports !== null) return { n: counts.reports, label: t("inbox.count_reports", { count: counts.reports }) };
+    return null;
+  };
   const simulatorEnabled = useWhatsAppSimulatorEnabled();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
@@ -229,6 +244,7 @@ export function Layout() {
                 <p className="nav-group-label" aria-hidden="true">{t(g.key)}</p>
                 {items.map((n) => {
                   const I = n.icon;
+                  const c = countFor(n.to);
                   return (
                     <NavLink
                       key={n.to}
@@ -241,7 +257,7 @@ export function Layout() {
                     >
                       <I className="nav-icon" aria-hidden="true" />
                       <span>{t(label(n))}</span>
-                      {n.to === "/inbox" && unacknowledged > 0 && <span className="nav-count" aria-label={t("inbox.count_label", { count: unacknowledged })}>{unacknowledged}</span>}
+                      {c && <span className={`nav-count${c.n === 0 ? " zero" : ""}`} aria-label={c.label} title={c.label} data-testid={`nav-count-${n.to.slice(1)}`}>{c.n > 999 ? "999+" : c.n}</span>}
                     </NavLink>
                   );
                 })}
