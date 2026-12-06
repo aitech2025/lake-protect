@@ -151,6 +151,7 @@ async def post_field_report(
     observed_at: dt.datetime = Form(...),
     lat: float | None = Form(None, ge=-90, le=90),
     lon: float | None = Form(None, ge=-180, le=180),
+    gps_accuracy_m: float | None = Form(None, ge=0, le=100_000),
     photos: list[UploadFile] = File(default=[]),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
@@ -160,7 +161,7 @@ async def post_field_report(
     raw = [await p.read(8 * 1024 * 1024 + 1) for p in photos if p.filename]
     with db_guard(db):
         row = _act(db, lambda: lifecycle.submit_field_report(db, alert, user, outcome=outcome, findings=findings, observed_at=observed_at,
-                                                             lat=lat, lon=lon, photos=raw, at=utcnow()))
+                                                             lat=lat, lon=lon, photos=raw, at=utcnow(), gps_accuracy_m=gps_accuracy_m))
     return {"id": row.id, "inspection_id": row.inspection_id, "state": alert.state}
 
 

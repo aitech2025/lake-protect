@@ -1,4 +1,4 @@
-"""Template connectors for the four government sources in docs/asset-load.md section 7.
+"""Connectors for the government sources in docs/asset-load.md section 7.
 
 Each connector states its data contract (the files and fields it expects) and reads those files
 into records. None of them calls a government system: until a data-sharing agreement exists the
@@ -10,10 +10,18 @@ Status rules, applied here and nowhere else:
   a notified boundary must cite its notification (reference and date). Otherwise it is refused.
 - An Irrigation outline is not a notification: it loads as `derived` (watch only).
 - A HYDRAA recovered parcel is `physically_marked` only with its order reference and marking date.
+
+Two connectors read files the owner supplied as they are (D-088): the State's tank inventory layer
+(`irrigation_inventory`) and HYDRAA's ORR tanks layer (`hydraa_orr`). Both load as `derived`.
 """
 from __future__ import annotations
 
+from shapely.geometry import mapping, shape
+from shapely.ops import unary_union
+from shapely.validation import make_valid
+
 from app.enums import AssetType, BoundaryStatus
+from app.sources import places
 from app.sources.base import (
     AssetRecord,
     BoundaryRecord,
@@ -27,6 +35,7 @@ from app.sources.base import (
     as_float,
     read_csv,
     read_geojson,
+    read_kml,
     split_list,
 )
 
@@ -379,7 +388,197 @@ class Hydraa(Connector):
         return out
 
 
-CONNECTORS: dict[str, Connector] = {c.name: c for c in (HmdaLpc(), Irrigation(), BhuBharati(), Hydraa())}
+# --- Files the owner supplied (D-088) ---------------------------------------------------------------
+
+def _text(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _polygons(geometry: dict | None):
+    """The polygonal part of an outline as a shapely geometry, repaired if it crosses itself, and
+    whether it was repaired; (None, False) when there is no polygon."""
+    if not geometry or not geometry.get("coordinates"):
+        return None, False
+    try:
+        geom = shape(geometry)
+    except Exception:  # noqa: BLE001 - a malformed outline is reported, not loaded
+        return None, False
+    repaired = not geom.is_valid
+    if repaired:
+        geom = make_valid(geom)
+    if geom.geom_type == "GeometryCollection":
+        geom = unary_union([g for g in geom.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
+    if geom.is_empty or geom.geom_type not in ("Polygon", "MultiPolygon") or geom.area <= 0:
+        return None, repaired
+    return geom, repaired
+
+
+def _place(geometry: dict, district_raw: str, mandal_raw: str, names: dict[str, str]) -> tuple[str | None, str | None]:
+    """District and mandal: OpenStreetMap's boundaries where the app has them (the same names the
+    real lakes and officials' areas use), else the source's own, with the district's name updated."""
+    district, mandal = places.place(geometry)
+    if district is None:
+        return names.get(district_raw, district_raw) or None, mandal_raw or None
+    return district, mandal or mandal_raw or None
+
+
+# The inventory names the districts of 2016. Today's names, as the OpenStreetMap boundaries spell
+# them. Mulugu (from Jayashankar) and Narayanpet (from Mahabubnagar) were formed in 2019 and the
+# inventory cannot tell them apart: their tanks keep the older district until district boundaries
+# are loaded for them.
+INVENTORY_DISTRICTS = {
+    "Adilabad": "Adilabad", "Bhadradri": "Bhadradri Kothagudem", "Hyderabad": "Hyderabad", "Jagtial": "Jagtial",
+    "Jangaon": "Jangaon", "Jayashankar": "Jayashankar Bhupalpally", "Jogulamba": "Jogulamba Gadwal",
+    "Kamareddy": "Kamareddy", "Karimnagar": "Karimnagar", "Khammam": "Khammam", "Komarambhem": "Kumuram Bheem Asifabad",
+    "Mahabubabad": "Mahabubabad", "Mahabubnagar": "Mahabubnagar", "Mancherial": "Mancherial", "Medak": "Medak",
+    "Medchal": "Medchal\u2013Malkajgiri", "Nagarkurnool": "Nagarkurnool", "Nalgonda": "Nalgonda", "Nirmal": "Nirmal",
+    "Nizamabad": "Nizamabad", "Peddapalle": "Peddapalli", "Rajanna": "Rajanna Sircilla", "Rangareddy": "Ranga Reddy",
+    "Sangareddy": "Sangareddy", "Siddipet": "Siddipet", "Suryapet": "Suryapet", "Vikarabad": "Vikarabad",
+    "Wanaparthy": "Wanaparthy", "Warangal_Rural": "Warangal", "Warangal_Urban": "Hanumakonda", "Yadadri": "Yadadri Bhuvanagiri",
+}
+
+
+class IrrigationInventory(Connector):
+    """The State's tank inventory layer, as the owner supplied it (D-088). One polygon per tank, keyed
+    by the layer's OBJECTID, with the district, mandal and village it records."""
+
+    name = "irrigation_inventory"
+    agency = "Irrigation and CAD Department"
+    key_prefix = "tank"
+    summary = "Tank inventory layer: every tank's outline, district, mandal and village (not notifications)"
+    licence_note = "Government of Telangana data, supplied by the owner for the State's lake watch only"
+    datasets = (
+        DatasetSpec(
+            "inventory", "tg_waterbodies.geojson", "geojson", True,
+            ("OBJECTID", "Tank_Name", "D_N", "DM_N", "DMV_N"),
+            "The tank inventory layer, one polygon per tank. OBJECTID is the tank's ID in the layer",
+            ("Tank_N_Ori", "T_TYPE", "TANK_P", "SNO", "DMV_T", "T_No", "Water_Spre", "MIB", "MJB"),
+        ),
+    )
+
+    def parse(self, payloads: dict[str, Payload]) -> Parsed:
+        self.check_present(payloads)
+        out = Parsed()
+        payload = payloads["inventory"]
+        seen: set[str] = set()
+        for f in read_geojson(payload, self.spec("inventory")):
+            p = f.get("properties") or {}
+            tank_id = _text(p.get("OBJECTID"))
+            ref = f"{self.name}:{tank_id or '?'}"
+            if not tank_id or tank_id in seen:
+                out.rejected.append({"ref": ref, "reason": "no OBJECTID" if not tank_id else "OBJECTID appears twice in the layer"})
+                continue
+            seen.add(tank_id)
+            geom, repaired = _polygons(f.get("geometry"))
+            if geom is None:
+                out.rejected.append({"ref": ref, "reason": "no outline in the layer"})
+                continue
+            if repaired:
+                out.warnings.append({"ref": ref, "reason": "the outline crossed itself; repaired before loading"})
+            geometry = mapping(geom)
+            village = _text(p.get("DMV_N")) or None
+            name = _text(p.get("Tank_Name")) or _text(p.get("Tank_N_Ori"))
+            district, mandal = _place(geometry, _text(p.get("D_N")), _text(p.get("DM_N")), INVENTORY_DISTRICTS)
+            record = AssetRecord(
+                external_id=tank_id,
+                name=name or (f"Unnamed tank, {village}" if village else f"Unnamed tank {tank_id}"),
+                asset_type=AssetType.lake.value,
+                custodian_agency="Irrigation and CAD",
+                district=district,
+                mandal=mandal,
+                village=village,
+                dataset="inventory",
+            )
+            record.boundary = BoundaryRecord(
+                kind="ftl",
+                status=BoundaryStatus.derived.value,  # an Irrigation outline is not a notification
+                geometry=geometry,
+                source_name=f"{self.agency}: tank inventory layer, OBJECTID {tank_id}, not notified",
+                source_date=payload.source_date,
+                dataset="inventory",
+            )
+            out.assets.append(record)
+        return out
+
+
+HYDRAA_DISTRICTS = {"Rangareddy": "Ranga Reddy", "Medchal Malkajgiri": "Medchal\u2013Malkajgiri"}
+
+
+class HydraaOrrTanks(Connector):
+    """HYDRAA's ORR tanks layer, as the owner supplied it (D-088). A tank arrives in parts that share
+    its ID; together they are the tank's whole recorded extent, which becomes its outline. The layer's
+    status fields (its 2014 and 2023 assessments and the class of each part) are kept only in the
+    stored file: they are HYDRAA's own words, not read here, not shown and not used in detection."""
+
+    name = "hydraa_orr"
+    agency = "HYDRAA"
+    key_prefix = "hydraa-orr"
+    summary = "ORR tanks layer: each tank's whole recorded extent, from its parts (not notifications)"
+    licence_note = "Government of Telangana data, supplied by the owner for the State's lake watch only"
+    datasets = (
+        DatasetSpec(
+            "tanks", "hydra_orr_tanks.kml", "kml", True,
+            ("ID", "District", "Mandal", "Village", "WB_Name"),
+            "One placemark per part of a tank; the parts that share an ID are one tank",
+            ("Admin", "FID", "DMV_1991"),
+        ),
+    )
+
+    def parse(self, payloads: dict[str, Payload]) -> Parsed:
+        self.check_present(payloads)
+        out = Parsed()
+        payload = payloads["tanks"]
+        parts: dict[str, list] = {}
+        info: dict[str, dict] = {}
+        for f in read_kml(payload, self.spec("tanks")):
+            p = f["properties"]
+            tank_id = _text(p.get("ID"))
+            if not tank_id:
+                out.rejected.append({"ref": f"{self.name}:?", "reason": "a part with no ID"})
+                continue
+            geom, repaired = _polygons(f.get("geometry"))
+            if repaired:
+                out.warnings.append({"ref": f"{self.name}:{tank_id}", "reason": "a part's outline crossed itself; repaired before loading"})
+            if geom is not None:
+                parts.setdefault(tank_id, []).append(geom)
+            seen = info.setdefault(tank_id, {})
+            for key in ("District", "Mandal", "Village", "WB_Name"):
+                if not seen.get(key) and _text(p.get(key)):
+                    seen[key] = _text(p.get(key))
+        for tank_id in sorted(info, key=lambda k: (len(k), k)):
+            ref = f"{self.name}:{tank_id}"
+            if tank_id not in parts:
+                out.rejected.append({"ref": ref, "reason": "no outline in the layer"})
+                continue
+            geometry = mapping(unary_union(parts[tank_id]))
+            seen = info[tank_id]
+            village = seen.get("Village") or None
+            district, mandal = _place(geometry, seen.get("District", ""), seen.get("Mandal", ""), HYDRAA_DISTRICTS)
+            record = AssetRecord(
+                external_id=tank_id,
+                name=seen.get("WB_Name") or (f"Unnamed tank, {village}" if village else f"Unnamed tank {tank_id}"),
+                asset_type=AssetType.lake.value,
+                custodian_agency="",
+                district=district,
+                mandal=mandal,
+                village=village,
+                dataset="tanks",
+            )
+            record.boundary = BoundaryRecord(
+                kind="ftl",
+                status=BoundaryStatus.derived.value,
+                geometry=geometry,
+                source_name=f"{self.agency}: ORR tanks layer, tank {tank_id}, its whole recorded extent ({len(parts[tank_id])} part(s)), not notified",
+                source_date=payload.source_date,
+                dataset="tanks",
+            )
+            out.assets.append(record)
+        return out
+
+
+CONNECTORS: dict[str, Connector] = {
+    c.name: c for c in (HmdaLpc(), Irrigation(), BhuBharati(), Hydraa(), IrrigationInventory(), HydraaOrrTanks())
+}
 
 
 def get(name: str) -> Connector:

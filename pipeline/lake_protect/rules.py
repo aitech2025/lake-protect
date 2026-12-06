@@ -74,6 +74,22 @@ def set_sources(found: dict | None) -> list[str]:
     return lines
 
 
+def set_settings(found: dict | None) -> list[str]:
+    """Apply the reference dates the admin set on the Settings page (GET /pipeline/settings, D-091), over
+    the rule file's. Call after set_sources. None or {}: the rule file's."""
+    ref = (found or {}).get("reference") or {}
+    keys = ("start", "end", "fallback_start", "fallback_end")
+    base = _file_rules().get("reference", {})
+    diff = {k: str(ref[k]) for k in keys if ref.get(k) and str(ref[k]) != str(base.get(k))}
+    _SOURCES.pop("reference", None)
+    if diff:
+        _SOURCES["reference"] = diff
+    rules.cache_clear()
+    if not diff:
+        return ["Reference image: the rule file's dates"]
+    return [f"Reference image: the admin's dates ({found.get('version')}): {', '.join(f'{k} {v}' for k, v in sorted(diff.items()))}"]
+
+
 def radar_enabled() -> bool:
     return rules().get("radar", {}).get("enabled", True)
 

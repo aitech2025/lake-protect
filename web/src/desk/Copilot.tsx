@@ -82,7 +82,7 @@ function RecordsUsed({ results }: { results: Results }) {
 export function Copilot() {
   const { t, i18n } = useTranslation();
   usePageTitle(t("copilot.title"));
-  const status = useAsync(() => api<{ configured: boolean; model: string }>("/copilot/status"), []);
+  const status = useAsync(() => api<{ configured: boolean; provider: "anthropic" | "gemini" | null; model: string | null }>("/copilot/status"), []);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,7 +120,7 @@ export function Copilot() {
         </div>
       </div>
       {off && <p className="banner warn" data-testid="copilot-off">{t("copilot.not_set_up")}</p>}
-      <p className="small muted copilot-rules">{t("copilot.rules")}</p>
+      <p className="small muted copilot-rules">{t("copilot.rules", { provider: t(`copilot.provider.${status.data?.provider ?? "anthropic"}`) })}</p>
       <div className="copilot-thread" aria-live="polite">
         {turns.length === 0 && (
           <div className="copilot-examples">

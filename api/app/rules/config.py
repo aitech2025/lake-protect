@@ -43,7 +43,13 @@ def watch_ring_m() -> float:
     return rules()["watch_ring_m"]
 
 
-def policy_cutoff_date() -> dt.date:
+def policy_cutoff_date(db=None) -> dt.date:
+    """HYDRAA's cut-off (D-039): the admin's, when set on the Settings page (D-091), else the file's."""
+    from app.rules import store
+
+    override = store.body(db, "baseline")
+    if override and override.get("cutoff_date"):
+        return dt.date.fromisoformat(str(override["cutoff_date"]))
     return dt.date.fromisoformat(str(rules()["policy_cutoff_date"]))
 
 

@@ -10,6 +10,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.services.locations import listed_sql
+
 TEMPLATES = Path(__file__).with_name("templates")
 FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 _env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
@@ -32,7 +34,7 @@ def map_svg(db: Session, stats: dict, *, width: int = 640, height: int = 400, us
         FROM assets a
         JOIN LATERAL (SELECT geom FROM boundary_versions bv WHERE bv.asset_id = a.id AND bv.kind IN ('ftl','parcel')
                       ORDER BY bv.version DESC LIMIT 1) b ON true
-        WHERE a.is_demo = false AND """ + scope)).mappings().all()
+        WHERE a.is_demo = false AND """ + listed_sql("a") + " AND " + scope)).mappings().all()
     pts = [c for r in rows for poly in (r["g"]["coordinates"] if r["g"]["type"] == "MultiPolygon" else [r["g"]["coordinates"]]) for c in poly[0]]
     if not pts:
         return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"></svg>'

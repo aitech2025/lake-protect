@@ -34,7 +34,7 @@ def inputs(db, alert: Alert) -> dict:
         "photos": any(r.photos for r in reports),
         "permit_or_work": bool(check is not None and (check.matched_permit_id or check.matched_work_id)),
         "confirmed_boundary": bool(check is not None and config_rules.is_confirmed_status(check.boundary_status)),
-        "cutoff": config_rules.policy_cutoff_date(),
+        "cutoff": config_rules.policy_cutoff_date(db),
     }
     if alert.origin != "citizen":
         seen_again = db.scalar(select(func.count()).select_from(text("audit_log")).where(
@@ -62,7 +62,7 @@ def inputs(db, alert: Alert) -> dict:
 
 def assess(db, alert: Alert, at: dt.datetime, stage: str) -> RiskAssessment:
     """Score an incident now and keep the score."""
-    out = risk_rules.score(**inputs(db, alert))
+    out = risk_rules.score(**inputs(db, alert), cfg=risk_rules.rules(db))
     row = RiskAssessment(alert_id=alert.id, at=at, stage=stage, score=out["score"], band=out["band"], confidence=out["confidence"],
                          factors={"factors": out["factors"], "confidence": out["confidence_factors"]}, rule_version=out["rule_version"],
                          is_demo=alert.is_demo)
@@ -77,7 +77,7 @@ def assess(db, alert: Alert, at: dt.datetime, stage: str) -> RiskAssessment:
 def rescore_all(db, at: dt.datetime) -> int:
     """Score every incident whose latest score is not under the rules in force (D-083): once, after a
     rule change, or for incidents made before scoring began."""
-    version = risk_rules.rules()["version"]
+    version = risk_rules.rules(db)["version"]
     ids = db.scalars(text(
         "SELECT al.id FROM alerts al LEFT JOIN LATERAL (SELECT r.rule_version FROM risk_assessments r WHERE r.alert_id = al.id "
         "ORDER BY r.id DESC LIMIT 1) rk ON true WHERE rk.rule_version IS DISTINCT FROM :v ORDER BY al.id"), {"v": version}).all()

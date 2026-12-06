@@ -194,7 +194,7 @@ def _schedule_wait(last_finished: str | None, repeat_hours: float, now=None) -> 
 def _apply_sources(client) -> bool:
     """The image sources the admin keeps in the app (D-066); the rule file's if the app does not
     answer. Returns whether the radar check is on."""
-    from lake_protect.rules import radar_enabled, set_sources
+    from lake_protect.rules import radar_enabled, set_settings, set_sources
 
     try:
         resp = client.get("/pipeline/satellites")
@@ -205,10 +205,17 @@ def _apply_sources(client) -> bool:
         found = None
     for line in set_sources(found):
         typer.echo(line)
+    try:  # the reference dates the admin set (D-091); an older API has none
+        resp = client.get("/pipeline/settings")
+        resp.raise_for_status()
+        for line in set_settings(resp.json()):
+            typer.echo(line)
+    except Exception as exc:  # noqa: BLE001
+        typer.echo(f"Reference image: the rule file's dates (the app gave none: {type(exc).__name__})")
     return radar_enabled()
 
 
-def _screen_once(api, token, as_of, asset, out, workers, dry_run) -> None:
+def _screen_once(api, token, as_of, asset, out, workers, dry_run, request_id: int | None = None) -> dict:
     import datetime as dt
     from pathlib import Path
 
@@ -254,9 +261,40 @@ def _screen_once(api, token, as_of, asset, out, workers, dry_run) -> None:
                 "assets": [{k: v for k, v in asset_summary(r).items() if k not in ("asset_key", "name")}
                            | image_payload(r) | {"changes": changes.get(r.aoi.asset_key, [])} for r in results],
             }
+            if request_id is not None:  # the admin's satellite pull (D-091): kept apart from the weekly schedule
+                run_body["screen_request_id"] = request_id
             resp = client.post("/pipeline/runs", json=run_body)
             typer.echo(f"Run recorded: {resp.status_code} {resp.text[:200]}")
+            if request_id is not None:
+                resp.raise_for_status()
         typer.echo(f"Outcomes: {outcomes or 'none sent'}\nReport: {folder}")
+        return {"assets": len(results), "changes": sum(len(r.candidates) for r in results), "outcomes": outcomes,
+                "rule_version": meta["rule_version"], "seconds": meta.get("seconds")}
+
+
+def _screen_request_once(api: str, token: str, workers: int) -> None:
+    """A satellite pull the admin asked for now (D-091): take it, run the screen over its places, say how it went."""
+    import datetime as dt
+
+    import httpx
+
+    with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=120) as client:
+        req = client.post("/pipeline/screen-requests/next").raise_for_status().json()["request"]
+    if not req:
+        return
+    typer.echo(f"Satellite pull {req['id']} ({req['scope']}{': ' + req['district'] if req.get('district') else ''}): starting")
+    try:
+        keys = req.get("asset_keys") or None
+        if req["scope"] != "all" and not keys:
+            raise RuntimeError("No watched places in this pull")
+        out = _screen_once(api, token, dt.date.today().isoformat(), keys, f"/tmp/screen-request-{req['id']}", workers, False,
+                           request_id=req["id"])
+        ok, error = True, None
+    except Exception as exc:  # noqa: BLE001 - the pull is marked failed, with why
+        out, ok, error = {}, False, f"{type(exc).__name__}: {exc}"[:2000]
+    with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=120) as client:
+        client.post(f"/pipeline/screen-requests/{req['id']}", json={"ok": ok, "outcome": out, "error": error}).raise_for_status()
+    typer.echo(f"Satellite pull {req['id']}: {'done' if ok else 'failed: ' + str(error)}")
 
 
 @app.command("review-reports")
@@ -293,11 +331,14 @@ def review_reports(
 
     reviews = lambda: _review_once(api, token, radar, workers)  # noqa: E731
     series = lambda: _series_once(api, token)  # noqa: E731
+    screens = lambda: _screen_request_once(api, token, workers)  # noqa: E731 - satellite pulls the admin asks for (D-091)
     if not every:
         reviews()
         series()
+        screens()
         return
-    threads = [threading.Thread(target=loop, args=(step,), name=name, daemon=True) for name, step in (("reviews", reviews), ("series", series))]
+    threads = [threading.Thread(target=loop, args=(step,), name=name, daemon=True)
+               for name, step in (("reviews", reviews), ("series", series), ("screens", screens))]
     for t in threads:
         t.start()
     for t in threads:
@@ -340,7 +381,7 @@ def _image_series(client) -> None:
     from pathlib import Path
 
     from lake_protect.rules import cache_dir
-    from lake_protect.series import closeups, standard
+    from lake_protect.series import analysis_body, closeups, standard
 
     try:
         resp = client.get("/pipeline/image-series")
@@ -364,10 +405,17 @@ def _image_series(client) -> None:
             first, step1 = standard(item, log=typer.echo)
             resp = client.post(url, json=first)
             typer.echo(f"  -> standard view, {len(first['frames'])} picture(s): {resp.status_code} {resp.text[:120]}")
-            # ... then step 2, the close-up, is added to it. An app that cannot take step 1 gets both at once.
+            # ... then step 2, the temporal analysis of the incident's outline (D-087) ...
+            analysis = analysis_body(item, step1, log=typer.echo)
+            if analysis is not None and resp.status_code == 200:
+                sent = client.post(url, json={"status": "analysis", "analysis": analysis})
+                typer.echo(f"  -> analysis, {len(analysis.get('points', []))} look(s): {sent.status_code} {sent.text[:120]}")
+            # ... then step 3, the close-up, is added to it. An app that cannot take step 1 gets everything at once.
             body = closeups(item, isro_source, Path(cache_dir()), step1, log=typer.echo)
             if resp.status_code != 200:
                 body = {**body, "append": False, "frames": first["frames"] + body["frames"]}
+                if analysis is not None:
+                    body["analysis"] = analysis
         except Exception as exc:  # a series that fails is reported, and tried again later
             body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}
         resp = client.post(url, json=body)

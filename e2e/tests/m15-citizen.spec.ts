@@ -127,7 +127,8 @@ test.describe("a report at a real lake", () => {
     await page.getByTestId("doc-submit").click();
     await expect(page.getByTestId("doc-list")).toContainText("E2E/TEST/2026/1");
 
-    // A sharper image waits for the senior official; the district officer recommends confirming, with a note (D-067).
+    // A sharper image (its own tab) waits for the senior official; the district officer recommends confirming, with a note (D-067).
+    await page.getByTestId("tab-sharper").click();
     await page.getByTestId("sharper-note").fill("To see the extent of the fill");
     await page.getByTestId("sharper-submit").click();
     await expect(page.getByTestId("sharper-list")).toContainText("Waiting for the senior official");
@@ -142,7 +143,7 @@ test.describe("a report at a real lake", () => {
 
     // 4. The senior official approves the sharper image and the recommendation, then closes the incident.
     await login(page, "demo.senior");
-    await page.goto(incidentUrl);
+    await page.goto(incidentUrl); // the address keeps ?tab=sharper
     await page.locator('[data-testid^="sharper-approve-"]').click();
     await expect(page.getByTestId("sharper-list")).toContainText("Approved");
     await page.getByTestId("action-CONFIRMED").click();

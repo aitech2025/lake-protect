@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+	<title>govt-pitch-brief.md</title>
+	<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+	<style>
+		/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+		/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+		body {
+			font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+			font-size: var(--vscode-markdown-font-size, 14px);
+			padding: 0 26px;
+			line-height: var(--vscode-markdown-line-height, 22px);
+			word-wrap: break-word;
+		}
+
+		#code-csp-warning {
+			position: fixed;
+			top: 0;
+			right: 0;
+			color: white;
+			margin: 16px;
+			text-align: center;
+			font-size: 12px;
+			font-family: sans-serif;
+			background-color: #444444;
+			cursor: pointer;
+			padding: 6px;
+			box-shadow: 1px 1px 1px rgba(0, 0, 0, .25);
+		}
+
+		#code-csp-warning:hover {
+			text-decoration: none;
+			background-color: #007acc;
+			box-shadow: 2px 2px 2px rgba(0, 0, 0, .25);
+		}
+
+		body.scrollBeyondLastLine {
+			margin-bottom: calc(100vh - 22px);
+		}
+
+		body.showEditorSelection .code-line {
+			position: relative;
+		}
+
+		body.showEditorSelection .code-active-line:before,
+		body.showEditorSelection .code-line:hover:before {
+			content: "";
+			display: block;
+			position: absolute;
+			top: 0;
+			left: -12px;
+			height: 100%;
+		}
+
+		body.showEditorSelection li.code-active-line:before,
+		body.showEditorSelection li.code-line:hover:before {
+			left: -30px;
+		}
+
+		.vscode-light.showEditorSelection .code-active-line:before {
+			border-left: 3px solid rgba(0, 0, 0, 0.15);
+		}
+
+		.vscode-light.showEditorSelection .code-line:hover:before {
+			border-left: 3px solid rgba(0, 0, 0, 0.40);
+		}
+
+		.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+			border-left: none;
+		}
+
+		.vscode-dark.showEditorSelection .code-active-line:before {
+			border-left: 3px solid rgba(255, 255, 255, 0.4);
+		}
+
+		.vscode-dark.showEditorSelection .code-line:hover:before {
+			border-left: 3px solid rgba(255, 255, 255, 0.60);
+		}
+
+		.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+			border-left: none;
+		}
+
+		.vscode-high-contrast.showEditorSelection .code-active-line:before {
+			border-left: 3px solid rgba(255, 160, 0, 0.7);
+		}
+
+		.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+			border-left: 3px solid rgba(255, 160, 0, 1);
+		}
+
+		.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+			border-left: none;
+		}
+
+		img {
+			max-width: 100%;
+			max-height: 100%;
+		}
+
+		a {
+			text-decoration: none;
+		}
+
+		a:hover {
+			text-decoration: underline;
+		}
+
+		a:focus,
+		input:focus,
+		select:focus,
+		textarea:focus {
+			outline: 1px solid -webkit-focus-ring-color;
+			outline-offset: -1px;
+		}
+
+		hr {
+			border: 0;
+			height: 2px;
+			border-bottom: 2px solid;
+		}
+
+		h1 {
+			padding-bottom: 0.3em;
+			line-height: 1.2;
+			border-bottom-width: 1px;
+			border-bottom-style: solid;
+		}
+
+		h1,
+		h2,
+		h3 {
+			font-weight: normal;
+		}
+
+		table {
+			border-collapse: collapse;
+		}
+
+		table>thead>tr>th {
+			text-align: left;
+			border-bottom: 1px solid;
+		}
+
+		table>thead>tr>th,
+		table>thead>tr>td,
+		table>tbody>tr>th,
+		table>tbody>tr>td {
+			padding: 5px 10px;
+		}
+
+		table>tbody>tr+tr>td {
+			border-top: 1px solid;
+		}
+
+		blockquote {
+			margin: 0 7px 0 5px;
+			padding: 0 16px 0 10px;
+			border-left-width: 5px;
+			border-left-style: solid;
+		}
+
+		code {
+			font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+			font-size: 1em;
+			line-height: 1.357em;
+		}
+
+		body.wordWrap pre {
+			white-space: pre-wrap;
+		}
+
+		pre:not(.hljs),
+		pre.hljs code>div {
+			padding: 16px;
+			border-radius: 3px;
+			overflow: auto;
+		}
+
+		pre code {
+			color: var(--vscode-editor-foreground);
+			tab-size: 4;
+		}
+
+		/** Theming */
+
+		.vscode-light pre {
+			background-color: rgba(220, 220, 220, 0.4);
+		}
+
+		.vscode-dark pre {
+			background-color: rgba(10, 10, 10, 0.4);
+		}
+
+		.vscode-high-contrast pre {
+			background-color: rgb(0, 0, 0);
+		}
+
+		.vscode-high-contrast h1 {
+			border-color: rgb(0, 0, 0);
+		}
+
+		.vscode-light table>thead>tr>th {
+			border-color: rgba(0, 0, 0, 0.69);
+		}
+
+		.vscode-dark table>thead>tr>th {
+			border-color: rgba(255, 255, 255, 0.69);
+		}
+
+		.vscode-light h1,
+		.vscode-light hr,
+		.vscode-light table>tbody>tr+tr>td {
+			border-color: rgba(0, 0, 0, 0.18);
+		}
+
+		.vscode-dark h1,
+		.vscode-dark hr,
+		.vscode-dark table>tbody>tr+tr>td {
+			border-color: rgba(255, 255, 255, 0.18);
+		}
+	</style>
+
+	<style>
+		/* Tomorrow Theme */
+		/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+		/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+		/* Tomorrow Comment */
+		.hljs-comment,
+		.hljs-quote {
+			color: #8e908c;
+		}
+
+		/* Tomorrow Red */
+		.hljs-variable,
+		.hljs-template-variable,
+		.hljs-tag,
+		.hljs-name,
+		.hljs-selector-id,
+		.hljs-selector-class,
+		.hljs-regexp,
+		.hljs-deletion {
+			color: #c82829;
+		}
+
+		/* Tomorrow Orange */
+		.hljs-number,
+		.hljs-built_in,
+		.hljs-builtin-name,
+		.hljs-literal,
+		.hljs-type,
+		.hljs-params,
+		.hljs-meta,
+		.hljs-link {
+			color: #f5871f;
+		}
+
+		/* Tomorrow Yellow */
+		.hljs-attribute {
+			color: #eab700;
+		}
+
+		/* Tomorrow Green */
+		.hljs-string,
+		.hljs-symbol,
+		.hljs-bullet,
+		.hljs-addition {
+			color: #718c00;
+		}
+
+		/* Tomorrow Blue */
+		.hljs-title,
+		.hljs-section {
+			color: #4271ae;
+		}
+
+		/* Tomorrow Purple */
+		.hljs-keyword,
+		.hljs-selector-tag {
+			color: #8959a8;
+		}
+
+		.hljs {
+			display: block;
+			overflow-x: auto;
+			color: #4d4d4c;
+			padding: 0.5em;
+		}
+
+		.hljs-emphasis {
+			font-style: italic;
+		}
+
+		.hljs-strong {
+			font-weight: bold;
+		}
+	</style>
+
+	<style>
+		/*
+ * Markdown PDF CSS
+ */
+
+		body {
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+			padding: 0 12px;
+		}
+
+		pre {
+			background-color: #f8f8f8;
+			border: 1px solid #cccccc;
+			border-radius: 3px;
+			overflow-x: auto;
+			white-space: pre-wrap;
+			overflow-wrap: break-word;
+		}
+
+		pre:not(.hljs) {
+			padding: 23px;
+			line-height: 19px;
+		}
+
+		blockquote {
+			background: rgba(127, 127, 127, 0.1);
+			border-color: rgba(0, 122, 204, 0.5);
+		}
+
+		.emoji {
+			height: 1.4em;
+		}
+
+		code {
+			font-size: 14px;
+			line-height: 19px;
+		}
+
+		/* for inline code */
+		:not(pre):not(.hljs)>code {
+			color: #C9AE75;
+			/* Change the old color so it seems less like an error */
+			font-size: inherit;
+		}
+
+		/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+		.page {
+			page-break-after: always;
+		}
+	</style>
+
+	<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+
+<body>
+	<script>
+		mermaid.initialize({
+			startOnLoad: true,
+			theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+				? 'dark'
+				: 'default'
+		});
+	</script>
+	<h1 id="geoguard-presentation-brief-for-government-authorities">GeoGuard: Presentation brief</h1>
+	<p><strong>What this is:</strong> the structure and content to present GeoGuard to senior Government officials, with
+		a
+		demo script and answers to the hard questions. Every number below was read from the working prototype
+		on 1 Dec 2026.</p>
+	<p><strong>The one sentence to remember:</strong></p>
+	<blockquote>
+		<p>GeoGuard watches our lakes from space every week, checks every change against the official records,
+			scores how urgent it is, and hands the right officer a dated, evidenced case. Officials decide;
+			the system never labels anything as a violation.</p>
+	</blockquote>
+	<hr>
+	<hr>
+	<h2 id="part-b-the-content">The content</h2>
+	<h3 id="b1-the-problem">B.1 The problem</h3>
+	<ul>
+		<li><strong>The problem:</strong> lakes and government land around Hyderabad are lost a little at a time: soil
+			dumped at the edge, land cleared and levelled, sheds and walls, buildings in the Full Tank Level
+			(FTL) or buffer.</li>
+		<li><strong>Why it isn't caught today:</strong>
+			<ul>
+				<li><strong>Late:</strong> most of it is found when a complaint arrives or a building is finished. By
+					then it is a
+					legal case, not a field visit.</li>
+				<li><strong>Records apart:</strong> they sit in different offices (FTL notifications, revenue records,
+					permits,
+					court cases), so no one sees a change and the records together.</li>
+				<li><strong>No single picture:</strong> each lake's state is not known week by week.</li>
+			</ul>
+		</li>
+	</ul>
+	<h3 id="b2-what-geoguard-does-one-pipeline">B.2 What GeoGuard does: one pipeline</h3>
+	<pre><code class="language-mermaid"><div class="mermaid">flowchart LR
+  A[Registry<br/>99 lakes] --> B[Satellite looks<br/>every 5 days]
+  B --> C[Read each 10 m pixel<br/>water, plants, bare, built]
+  C --> D[Five checks<br/>remove false alarms]
+  D --> E[Legal check<br/>boundary, cut-off, permits,<br/>works, court cases]
+  E --> F[Risk score<br/>0 to 100]
+  F --> G[Officials decide<br/>review, field visit, approval]
+</div></code></pre>
+	<p>In plain words:</p>
+	<ol>
+		<li><strong>Registry:</strong> every lake has one ID, its boundary (FTL), buffer and a 100 m watch ring.</li>
+		<li><strong>Satellite looks:</strong> every week the system reads the newest free satellite images of each lake.
+		</li>
+		<li><strong>Read the ground:</strong> each 10 m square is classed as water, vegetation, bare ground or built-up.
+		</li>
+		<li><strong>Check for change:</strong> a change counts only if it is large enough, lasts, and is not seasonal.
+		</li>
+		<li><strong>Legal check:</strong> before anyone is disturbed, the change is checked against the boundary, the
+			policy cut-off date, permits, authorised works and court cases.</li>
+		<li><strong>Risk score:</strong> each incident gets a 0-100 score with every point explained, so officers start
+			with what matters most.</li>
+		<li><strong>Officials decide:</strong> the district officer reviews and sends a field officer; the senior
+			official
+			approves. Every step is recorded.</li>
+	</ol>
+	<p>Citizens can also report by web or WhatsApp. Their report opens an incident, gets a satellite check
+		within about a minute, and is scored the same way.</p>
+	<h3 id="b3-data-loaded-today-be-open-about-this">B.3 Data loaded today (be open about this)</h3>
+	<table>
+		<thead>
+			<tr>
+				<th>Data</th>
+				<th>Loaded today</th>
+				<th>Status</th>
+				<th>Needed from Government</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><strong>Lakes</strong></td>
+				<td>99 lakes inside the ORR area: about 4,537 acres in total, 5 to 480 acres each</td>
+				<td>Real lakes; outlines from OpenStreetMap</td>
+				<td>The official lake list and IDs (HMDA, Irrigation, HYDRAA)</td>
+			</tr>
+			<tr>
+				<td><strong>Areas</strong></td>
+				<td>4 districts (Ranga Reddy 52 lakes, Medchal-Malkajgiri 31, Sangareddy 8, Hyderabad 8), 27 mandals, 70
+					villages</td>
+				<td>From OpenStreetMap boundaries</td>
+				<td>Official revenue boundaries</td>
+			</tr>
+			<tr>
+				<td><strong>Boundaries</strong></td>
+				<td>297 versions: FTL, buffer and 100 m watch ring for each lake</td>
+				<td><strong>Estimates, not confirmed</strong></td>
+				<td><strong>Notified FTL boundaries</strong>: the single most important input</td>
+			</tr>
+			<tr>
+				<td><strong>Buffer rule</strong></td>
+				<td>30 m for lakes of 10 ha or more, 9 m for smaller ones</td>
+				<td>Starting values</td>
+				<td>Counsel / HYDRAA to confirm</td>
+			</tr>
+			<tr>
+				<td><strong>Policy cut-off</strong></td>
+				<td>19 Jul 2024 (changes before it are recorded, not raised)</td>
+				<td>HYDRAA said &quot;July 2024&quot;; exact date to confirm</td>
+				<td>The confirmed date</td>
+			</tr>
+			<tr>
+				<td><strong>Government land</strong></td>
+				<td>None yet; endowment and forest land planned</td>
+				<td>Templates ready</td>
+				<td>Revenue parcel maps (Bhu Bharati)</td>
+			</tr>
+			<tr>
+				<td><strong>Permits, authorised works, court cases</strong></td>
+				<td>None loaded</td>
+				<td>Templates ready for HMDA, Irrigation, Bhu Bharati, HYDRAA</td>
+				<td>Registers, under a data-sharing agreement</td>
+			</tr>
+			<tr>
+				<td><strong>Satellite imagery</strong></td>
+				<td>Real Sentinel-2 and Sentinel-1 images back to Jan 2022; weekly screens since 20 Sep 2026</td>
+				<td><strong>Real, running</strong></td>
+				<td>Nothing: free, open data</td>
+			</tr>
+			<tr>
+				<td><strong>ISRO close-ups</strong></td>
+				<td>Bhoonidhi LISS-IV, 5.8 m, on request</td>
+				<td>Connected with the State's account</td>
+				<td>Continued NRSC access</td>
+			</tr>
+			<tr>
+				<td><strong>Incidents</strong></td>
+				<td>81 real detections</td>
+				<td>Real changes. All stay on the <strong>watch list</strong> because the boundaries are estimates. No
+					real case has completed field or legal action.</td>
+				<td>Official boundaries turn them into actionable cases</td>
+			</tr>
+			<tr>
+				<td><strong>Users</strong></td>
+				<td>4 demo accounts, one per role</td>
+				<td>Demo</td>
+				<td>The officers and their jurisdictions</td>
+			</tr>
+			<tr>
+				<td><strong>Citizen reports</strong></td>
+				<td>0 (cleared for a fresh demo)</td>
+				<td>Feature live</td>
+				<td>WhatsApp Business account, SMS sender ID (DLT)</td>
+			</tr>
+		</tbody>
+	</table>
+	<p><strong>The line to say:</strong></p>
+	<blockquote>
+		<p>The satellites, the detection and the workflow are real and running every week. What we need from
+			Government is the official boundaries and registers. Until then, every change stays on a watch list,
+			because we will not send an officer on an estimated boundary.</p>
+	</blockquote>
+	<h3 id="b4-how-the-satellite-data-is-used">B.4 How the satellite data is used</h3>
+	<table>
+		<thead>
+			<tr>
+				<th>Source</th>
+				<th>What it is</th>
+				<th>Detail</th>
+				<th>Use</th>
+				<th>Cost</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><strong>Sentinel-2</strong> (ESA Copernicus)</td>
+				<td>Optical</td>
+				<td>10 m, a pass every 5 days</td>
+				<td>Weekly screen of every lake</td>
+				<td>Free</td>
+			</tr>
+			<tr>
+				<td><strong>Sentinel-1</strong> (ESA Copernicus)</td>
+				<td>Radar: sees through cloud</td>
+				<td>About 6 days</td>
+				<td>Confirms new buildings</td>
+				<td>Free</td>
+			</tr>
+			<tr>
+				<td><strong>ISRO Resourcesat LISS-IV</strong> (NRSC Bhoonidhi)</td>
+				<td>Optical close-up</td>
+				<td>5.8 m</td>
+				<td>On request, for one place</td>
+				<td>Free to Government</td>
+			</tr>
+			<tr>
+				<td><strong>Cartosat</strong></td>
+				<td>Very sharp</td>
+				<td>Under 1 m</td>
+				<td>Planned</td>
+				<td>Through NRSC</td>
+			</tr>
+			<tr>
+				<td><strong>Commercial</strong> (30 to 50 cm)</td>
+				<td>Very sharp</td>
+				<td>Archive or new capture</td>
+				<td>Only when a senior official approves</td>
+				<td>Priced per sq km</td>
+			</tr>
+		</tbody>
+	</table>
+	<p>How the images are used:</p>
+	<ol>
+		<li><strong>Only the lake is read.</strong> The system reads just each lake's window from the image files (cloud
+			optimised files), never whole scenes. That makes it fast and cheap.</li>
+		<li><strong>Cloud is removed first.</strong> Scenes more than 70% cloudy are skipped. Within a scene, a look is
+			used
+			only if at least 75% of the lake area is clear.</li>
+		<li><strong>History for comparison:</strong> the clearest look every 10 days during monitoring, and one a month
+			for
+			the two years before, to know what each place looks like in each season.</li>
+		<li><strong>Weekly:</strong> the screen runs every 7 days on its own. The last run (26 Nov 2026) saw all 99
+			lakes
+			clearly, using 7,708 clear looks.</li>
+		<li><strong>&quot;No clear look&quot; is never read as &quot;no change&quot;.</strong> Cloud is reported as
+			cloud.</li>
+		<li><strong>On request, an officer gets:</strong>
+			<ul>
+				<li><strong>Satellite look now:</strong> the latest clear image in about 10 seconds.</li>
+				<li><strong>Satellite images:</strong> the latest and past months as a strip of images in about 10
+					seconds, plus
+					an ISRO close-up where one is clear.</li>
+			</ul>
+		</li>
+	</ol>
+	<h3 id="b5-how-a-change-is-detected-rules-not-machine-learning">B.5 How a change is detected: rules, not machine
+		learning</h3>
+	<p><strong>Key message:</strong> detection is rule-based and explainable. Every threshold is written in one
+		versioned rule file (<code>detect-v2</code>), stored with every result, so any officer, auditor or court can
+		see exactly why something was flagged. There is no black box.</p>
+	<p><strong>Step 1: read each 10 m square.</strong> Standard remote-sensing indices decide what the ground is:</p>
+	<table>
+		<thead>
+			<tr>
+				<th>Class</th>
+				<th>Rule (from the satellite's colour bands)</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Water</td>
+				<td>Water index (MNDWI) above 0</td>
+			</tr>
+			<tr>
+				<td>Vegetation</td>
+				<td>Vegetation index (NDVI) above 0.4</td>
+			</tr>
+			<tr>
+				<td>Bare ground</td>
+				<td>Bare-soil index (BSI) above 0.1 and NDVI below 0.2</td>
+			</tr>
+			<tr>
+				<td>Built-up</td>
+				<td>Built-up index (NDBI) above 0 and NDVI below 0.25</td>
+			</tr>
+			<tr>
+				<td>Other</td>
+				<td>Scrub, grass, mixed cover</td>
+			</tr>
+		</tbody>
+	</table>
+	<p><strong>Step 2: what counts as a change.</strong></p>
+	<table>
+		<thead>
+			<tr>
+				<th>Before</th>
+				<th>After</th>
+				<th>Called</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Water</td>
+				<td>Bare ground or built-up</td>
+				<td><strong>Land fill</strong></td>
+			</tr>
+			<tr>
+				<td>Vegetation</td>
+				<td>Bare ground</td>
+				<td><strong>Clearing</strong></td>
+			</tr>
+			<tr>
+				<td>Scrub or grass</td>
+				<td>Bare ground</td>
+				<td><strong>Levelling</strong></td>
+			</tr>
+			<tr>
+				<td>Vegetation or bare ground</td>
+				<td>Built-up</td>
+				<td><strong>Building</strong></td>
+			</tr>
+			<tr>
+				<td>Water</td>
+				<td>Plants or land</td>
+				<td>Water loss: <strong>never raises an alert</strong> (seasons and drought do this)</td>
+			</tr>
+		</tbody>
+	</table>
+	<p><strong>Step 3: five checks that remove false alarms.</strong> A change is kept only if:</p>
+	<ol>
+		<li><strong>It lasts:</strong> seen on at least 2 looks, 5 or more days apart, with no reversal, and the old
+			state
+			was steady before.</li>
+		<li><strong>It is big enough:</strong> at least 1,000 sq m (10 squares). Patches within 30 m are one change.
+		</li>
+		<li><strong>It is not seasonal:</strong> the same months in the two previous years did not show the same thing.
+		</li>
+		<li><strong>It is new:</strong> the new state was rare at that spot in the year before.</li>
+		<li><strong>It is not drought:</strong> land fill is dropped when lakes across the area are shrinking together.
+		</li>
+	</ol>
+	<p>On five test lakes, these checks cut 12,631 changed squares down to 1,576, about 12%.</p>
+	<p><strong>Step 4: radar for buildings.</strong> A building is confirmed only if the radar signal rises by at least
+		3 dB. Optical images alone confuse bare ground with concrete.</p>
+	<p><strong>Step 5: a confidence for each change.</strong> It starts at 0.40, adds 0.10 per changed look (up to four)
+		and 0.10 for a change larger than 2,500 sq m, and takes 0.10 off for each missing season or a
+		building without radar. It is capped at 0.95.</p>
+	<p><strong>Proof it sees real ground change:</strong> on five tuning lakes, it found earthworks at exactly the two
+		lakes where HYDRAA restoration works were reported in 2026 (Kapra Lake and Gangaram Cheruvu), and
+		nothing at the three lakes with no works. That shows why the authorised-works register matters: a
+		restoration looks like a land change from space, and the legal check closes it once the works record
+		is loaded.</p>
+	<p><strong>Why not machine learning now?</strong> ML needs thousands of officer-verified examples, and none exist
+		yet. Rules can be explained, audited and defended. GeoGuard collects every officer's decision, so a
+		trained model can be added later and tested against the rules.</p>
+	<p><strong>Where AI is used today:</strong> &quot;Ask GeoGuard&quot;, a question-and-answer assistant built on
+		Claude
+		(Anthropic). It only reads (it cannot change anything), it sees only the asking officer's area, and
+		it never receives personal details.</p>
+	<h3 id="b6-the-legal-check-before-anyone-is-disturbed">B.6 The legal check: before anyone is disturbed</h3>
+	<p>Run on every change, in this order:</p>
+	<table>
+		<thead>
+			<tr>
+				<th>If</th>
+				<th>Then</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Outside the lake, buffer and watch ring</td>
+				<td>Closed: out of scope</td>
+			</tr>
+			<tr>
+				<td>First changed on or before the cut-off date</td>
+				<td>Recorded as existing, never raised</td>
+			</tr>
+			<tr>
+				<td>Matches authorised works</td>
+				<td>Closed, with the work reference</td>
+			</tr>
+			<tr>
+				<td>Matches a permit in the watch ring</td>
+				<td>Closed, with the permit</td>
+			</tr>
+			<tr>
+				<td>A permit inside the FTL or buffer</td>
+				<td>Raised, flagged &quot;permit conflict&quot; (never closed automatically)</td>
+			</tr>
+			<tr>
+				<td>A live court case</td>
+				<td>Held for legal review</td>
+			</tr>
+			<tr>
+				<td>Boundary not confirmed</td>
+				<td><strong>Watch list</strong> (where all 81 incidents are today)</td>
+			</tr>
+			<tr>
+				<td>Otherwise</td>
+				<td>Raised for review</td>
+			</tr>
+		</tbody>
+	</table>
+	<h3 id="b7-the-risk-score-which-case-first">B.7 The risk score: which case first</h3>
+	<p>Every incident gets a score from 0 to 100: <strong>High</strong> is 60 or more, <strong>Medium</strong> 35 to 59,
+		<strong>Low</strong> below
+		35. Every point is listed. It is a guide to what to look at first; it is not a finding. Officials and
+		the admin see it; citizens never do.
+	</p>
+	<p><strong>What adds and takes away points</strong></p>
+	<table>
+		<thead>
+			<tr>
+				<th>Evidence</th>
+				<th>Points</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Seen by the weekly screen on two looks</td>
+				<td>+25</td>
+			</tr>
+			<tr>
+				<td>Radar agrees</td>
+				<td>+10</td>
+			</tr>
+			<tr>
+				<td>Detection confidence (0 to 1)</td>
+				<td>up to +10</td>
+			</tr>
+			<tr>
+				<td>What changed: building or land fill / small structure or levelling / clearing</td>
+				<td>+10 / +8 / +2</td>
+			</tr>
+			<tr>
+				<td>Seen again by later weekly screens</td>
+				<td>+2 each, up to +6</td>
+			</tr>
+			<tr>
+				<td>Size: over 5,000 / 2,000 / 1,000 sq m</td>
+				<td>+10 / +6 / +3</td>
+			</tr>
+			<tr>
+				<td>First seen after the cut-off / before it</td>
+				<td>+5 / -10</td>
+			</tr>
+			<tr>
+				<td>Inside the FTL / buffer / watch ring</td>
+				<td>+25 / +20 / +10</td>
+			</tr>
+			<tr>
+				<td>The boundary is only an estimate</td>
+				<td>takes back 60% of the zone's points</td>
+			</tr>
+			<tr>
+				<td>Each citizen report of the place</td>
+				<td>+5, up to +10</td>
+			</tr>
+			<tr>
+				<td>Photos with a report</td>
+				<td>+5</td>
+			</tr>
+			<tr>
+				<td>A permit or authorised work recorded there</td>
+				<td>-15</td>
+			</tr>
+			<tr>
+				<td>Too few seasonal images to rule out a seasonal change</td>
+				<td>-5</td>
+			</tr>
+		</tbody>
+	</table>
+	<p>For a citizen's report, the satellite check replaces the first rows. A change found within 150 m of
+		the pin scores +40; still checking or cloudy scores +15; clear looks with no change score +5. What
+		was reported adds +3 to +10.</p>
+	<p><strong>When it is scored:</strong></p>
+	<ul>
+		<li>as soon as an incident opens;</li>
+		<li>again when the satellite check comes back;</li>
+		<li>again each week the change is seen again;</li>
+		<li>again when a citizen reports the place.</li>
+	</ul>
+	<p>Every score is kept and cannot be edited.</p>
+	<p><strong>Worked example (show this): Kapra Lake, LP-2026-0043, land fill, 69 (High)</strong></p>
+	<table>
+		<thead>
+			<tr>
+				<th>Evidence</th>
+				<th>Points</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Seen by the weekly screen on two looks</td>
+				<td>+25</td>
+			</tr>
+			<tr>
+				<td>Detector's confidence 90%</td>
+				<td>+9</td>
+			</tr>
+			<tr>
+				<td>What changed: land fill</td>
+				<td>+10</td>
+			</tr>
+			<tr>
+				<td>Seen again by 2 later weekly screens</td>
+				<td>+4</td>
+			</tr>
+			<tr>
+				<td>About 2,700 sq m</td>
+				<td>+6</td>
+			</tr>
+			<tr>
+				<td>First seen 10 Aug 2026, after the cut-off</td>
+				<td>+5</td>
+			</tr>
+			<tr>
+				<td>Inside the FTL</td>
+				<td>+25</td>
+			</tr>
+			<tr>
+				<td>The boundary is only an estimate</td>
+				<td>-15</td>
+			</tr>
+			<tr>
+				<td><strong>Total</strong></td>
+				<td><strong>69: High</strong></td>
+			</tr>
+		</tbody>
+	</table>
+	<p>The talking point: this is Kapra Lake, where HYDRAA's own restoration was under way in 2026. Once
+		the works register is loaded, the legal check closes this automatically. That is the system working
+		as designed.</p>
+	<p><strong>Today:</strong> 35 incidents are High and 46 Medium. The incident list is ordered by state, then by
+		highest risk.</p>
+	<h3 id="b8-the-workflow-and-who-does-what">B.8 The workflow and who does what</h3>
+	<table>
+		<thead>
+			<tr>
+				<th>Role</th>
+				<th>Sees</th>
+				<th>Does</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><strong>Senior official</strong></td>
+				<td>The whole State</td>
+				<td>Approves or returns recommendations; closes incidents</td>
+			</tr>
+			<tr>
+				<td><strong>District officer</strong></td>
+				<td>Their districts or mandals</td>
+				<td>Reviews, sends field officers, recommends</td>
+			</tr>
+			<tr>
+				<td><strong>Field officer</strong></td>
+				<td>Only their assigned visits</td>
+				<td>Visits; reports with GPS-tagged photos and notes</td>
+			</tr>
+			<tr>
+				<td><strong>Admin</strong></td>
+				<td>The whole system</td>
+				<td>Maintains users, areas, locations and sources; takes no step on incidents</td>
+			</tr>
+		</tbody>
+	</table>
+	<pre><code class="language-mermaid"><div class="mermaid">flowchart LR
+  O[Open] --> R[Under review] --> F[Field visit] --> FR[Field report in] --> RC[Recommended] --> C[Confirmed or dismissed] --> X[Closed]
+</div></code></pre>
+	<ul>
+		<li><strong>Each incident page</strong> shows:
+			<ul>
+				<li><strong>&quot;What changed&quot;:</strong> e.g. Water to Bare ground, size, zone, dates, and a
+					before/after image slider
+					with the change outlined.</li>
+				<li><strong>Risk score:</strong> with every point.</li>
+				<li><strong>Timeline:</strong> every step with time and person.</li>
+				<li><strong>Satellite images:</strong> latest and past months.</li>
+			</ul>
+		</li>
+		<li><strong>Deadlines:</strong> a reminder if a notice is not acknowledged in 24 hours; the senior officials are
+			told at 48 hours.</li>
+		<li><strong>Evidence pack:</strong> satellite images, dates, records checked and decisions, sealed with a
+			SHA-256
+			fingerprint so any later change is detectable.</li>
+		<li><strong>Overview:</strong> State to district to mandal to village, with a map (red = lake with an open
+			incident,
+			green = none), weekly figures, and a monthly bulletin to print.</li>
+		<li><strong>Analysis:</strong> weekly and monthly charts; PDF and CSV reports.</li>
+	</ul>
+	<h3 id="b9-citizens">B.9 Citizens</h3>
+	<ul>
+		<li><strong>How they report:</strong> by web form or WhatsApp, with a map pin, photo or shared location. Their
+			name
+			is optional.</li>
+		<li><strong>What happens next:</strong>
+			<ul>
+				<li><strong>Reference:</strong> they get one (e.g. GGR-XXXX-XXXX) and can track the status in English or
+					Telugu.</li>
+				<li><strong>Satellite check:</strong> done automatically in about a minute.</li>
+				<li><strong>Risk score:</strong> given to the incident at once.</li>
+				<li><strong>Officials:</strong> those responsible for the area are told.</li>
+			</ul>
+		</li>
+		<li><strong>What citizens are told:</strong> each step (received, under review, sharper images requested,
+			closed).
+			They never see the risk score, officers' names or evidence.</li>
+		<li><strong>Privacy:</strong> contact details are purged after closure, photos lose their location data, and the
+			system is owner-blind (no owner or claimant names in detection).</li>
+	</ul>
+	<hr>
+
+	<hr>
+	<h2 id="part-d-hard-questions-and-honest-answers">Part D. Hard questions and honest answers</h2>
+	<p><strong>D.1 How accurate is it?</strong>
+		&quot;We have not yet measured accuracy, and we will not claim a number until we have. On five test lakes
+		it found real earthworks exactly where restoration was reported, and stayed silent elsewhere. The
+		next step is a blind test on past dates, and field checks during the pilot.&quot;</p>
+	<p><strong>D.2 Can it see small sheds or walls?</strong>
+		&quot;Not from free satellites: anything under about 1,000 sq m is below what 10 m images can show
+		reliably. Those come from the ISRO close-up (5.8 m), a field visit or a citizen report. We never claim
+		a small structure from a 10 m image.&quot;</p>
+	<p><strong>D.3 What about clouds and the monsoon?</strong>
+		&quot;Radar sees through cloud and confirms buildings. When there is no clear look, the system says so;
+		it never reports 'no change' because of cloud.&quot;</p>
+	<p><strong>D.4 Won't lake restoration or farming look like encroachment?</strong>
+		&quot;Yes, from space it does. That is why the legal check runs against the authorised works register,
+		and why seasonal changes are filtered against the two previous years. Kapra Lake in our demo is that
+		case.&quot;</p>
+	<p><strong>D.5 Is this AI deciding against citizens?</strong>
+		&quot;No. Detection is fixed, written rules that anyone can read. The only AI is a read-only assistant
+		that answers officers' questions. Officials make every decision, and every step is recorded.&quot;</p>
+	<p><strong>D.6 What does it cost?</strong>
+		&quot;The satellite data and software are free and open. It runs on one server in the State Data Centre.
+		Commercial images are bought only for a specific place, with a senior official's approval.&quot;</p>
+	<p><strong>D.7 What about privacy and ownership disputes?</strong>
+		&quot;The detection is owner-blind: no owner or claimant names. Citizens' contact details are removed after
+		closure. Who owns the land is for the revenue records and the courts, not the satellite.&quot;</p>
+	<p><strong>D.8 Why should we trust the boundaries?</strong>
+		&quot;Today's are estimates, and the system marks them so: every incident stays on the watch list. With
+		notified FTL maps, the same changes become actionable cases. Boundaries are versioned, never
+		overwritten.&quot;</p>
+	<p><strong>D.9 Can it work across Telangana?</strong>
+		&quot;Yes. The same weekly screen covers any watched location. The pilot is one district, so the officers
+		and records are right before scaling.&quot;</p>
+	<p><strong>D.10 What if the internet or the server is down?</strong>
+		&quot;The desk works offline. Satellite updates resume on their own, and the weekly screen keeps its
+		schedule after a restart.&quot;</p>
+	<hr>
+	<h2 id="part-e-key-numbers-on-one-card">Part E. Key numbers on one card</h2>
+	<table>
+		<thead>
+			<tr>
+				<th></th>
+				<th></th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td>Lakes watched</td>
+				<td><strong>99</strong> (about 4,537 acres), 4 districts, 27 mandals, 70 villages</td>
+			</tr>
+			<tr>
+				<td>Weekly screen</td>
+				<td>every 7 days, all 99 seen clearly on 26 Nov 2026, 7,708 clear looks</td>
+			</tr>
+			<tr>
+				<td>Imagery history</td>
+				<td>Sentinel-2 since Jan 2022, 10 m, every 5 days; radar; ISRO 5.8 m on request</td>
+			</tr>
+			<tr>
+				<td>Incidents</td>
+				<td><strong>81</strong>: 61 clearing, 16 land fill, 4 building; 53 inside the FTL, 11 buffer, 17 watch
+					ring</td>
+			</tr>
+			<tr>
+				<td>Risk</td>
+				<td><strong>35 High, 46 Medium</strong></td>
+			</tr>
+			<tr>
+				<td>Satellite look on request</td>
+				<td>about <strong>10 seconds</strong></td>
+			</tr>
+			<tr>
+				<td>Smallest change reported</td>
+				<td><strong>1,000 sq m</strong></td>
+			</tr>
+			<tr>
+				<td>Confirmations</td>
+				<td>2 looks, 5+ days apart; radar +3 dB for buildings</td>
+			</tr>
+			<tr>
+				<td>Cost of data</td>
+				<td><strong>Free</strong> (Copernicus, ISRO for Government)</td>
+			</tr>
+			<tr>
+				<td>Accuracy</td>
+				<td><strong>Not yet measured</strong>: blind test is the next step</td>
+			</tr>
+		</tbody>
+	</table>
+
+</body>
+
+</html>

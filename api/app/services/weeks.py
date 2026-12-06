@@ -113,7 +113,7 @@ def weeks_for_asset(db: Session, asset_id: int, limit: int = 26) -> list[dict]:
                 "alert_code": a.code if a else None,
                 "alert_state": a.state if a else None,
                 "alert_resolution": a.resolution if a else None,
-                "continues": c.get("outcome") == "recorded_on_open_incident",
+                "continues": c.get("outcome") in ("recorded_on_open_incident", "recorded_on_closed_incident"),
             })
         out.append({
             **{k: (v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v) for k, v in r.items() if k != "changes"},

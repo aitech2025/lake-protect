@@ -10,7 +10,7 @@ Every asset carries its legal documents. Only two roles remain (DECISIONS.md D-0
 ## 1. The weekly run
 
 ```
-watch list ──► Sentinel-2 looks (and radar for built-up) ──► rules (detect-v2) ──► changes
+watch list ──► 2015 reference, yearly looks, now (and radar for built-up) ──► rules (detect-v3) ──► changes
      │                                                                                   │
      │                                                                         POST /candidates (each change)
      │                                                                                   │
@@ -20,7 +20,9 @@ POST /pipeline/runs: one row per asset per week, with that week's image and the 
 ```
 
 - **Where it runs.** `lp screen` runs weekly: in the scheduled container (`docker compose --profile screen up -d screener`, every 168 hours) or by hand.
-- **What it uses.** It reads the watch list from the API, then the clearest Sentinel-2 looks since each asset's baseline.
+- **What it uses (detect-v3, DECISIONS.md D-090).** It reads the watch list from the API, then for each asset: the clear looks of November to December 2015 (the reference; early 2016 where 2015 had none), one November to December look a year from 2016, and the clear looks of the last 60 days. 2015 and 2016 come from Planetary Computer; the rest from the weekly source. A change is the reference against now; its year is the first yearly look that shows it. The admin can move the reference dates on the Settings page (D-091).
+- **Seen again.** A change seen over an open incident is recorded on it; over a closed or dismissed one, it is recorded on that one unless it grew by 1,000 sq m or more or began after it ended. A record closed before the cut-off takes only another change before the cut-off.
+- **A pull now.** The admin can ask for a screen of one district, chosen places or every place on the Settings page; the reviewer container runs it. It does not move the weekly schedule or send the digest.
 - **What it sends for every asset, changed or not:**
   - the week, for example `2026-W48`;
   - the status:

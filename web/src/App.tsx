@@ -25,6 +25,8 @@ const Registry = page(() => import("./desk/Registry"), "Registry");
 const Reports = page(() => import("./desk/Reports"), "Reports");
 const ReportDetail = page(() => import("./desk/Reports"), "ReportDetail");
 const Satellites = page(() => import("./desk/Satellites"), "Satellites");
+const Settings = page(() => import("./desk/Settings"), "Settings");
+const FieldAnalysis = page(() => import("./desk/FieldAnalysis"), "FieldAnalysis");
 const Sources = page(() => import("./desk/Sources"), "Sources");
 const System = page(() => import("./desk/System"), "System");
 const Monthly = page(() => import("./bulletin/Monthly"), "Monthly");
@@ -74,6 +76,8 @@ export function App() {
         <Route path="/sources" element={desk(<Sources />)} />
         <Route path="/audit" element={desk(<Audit />)} />
         <Route path="/satellites" element={desk(<Satellites />)} />
+        <Route path="/settings" element={desk(<Settings />)} />
+        <Route path="/field-analysis" element={desk(<FieldAnalysis />)} />
         <Route path="/monthly" element={desk(<Monthly />)} />
         <Route path="/ask" element={desk(<Copilot />)} />
         <Route path="/analytics" element={desk(<Analytics />)} />

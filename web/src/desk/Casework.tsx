@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, CheckCircle2, CornerUpLeft, LocateFixed, MapPin, Send, UserRoundCheck } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, ClipboardCheck, CornerUpLeft, LocateFixed, Lock, MapPin, Send, UserRoundCheck } from "lucide-react";
 import { api, API_BASE, authHeaders, fmtDateTime } from "../api";
 import { AuthImage, useAsync } from "../components/Bits";
 import { notifyCountChanged } from "../components/Layout";
@@ -175,6 +175,8 @@ function FieldReportForm({ alert, onDone, onCancel }: { alert: any; onDone: (m: 
   const [findings, setFindings] = useState("");
   const [when, setWhen] = useState(localNow());
   const [gps, setGps] = useState<{ lat: string; lon: string }>({ lat: "", lon: "" });
+  // The phone's own accuracy figure for the position (D-087); dropped when the position is typed instead.
+  const [accuracy, setAccuracy] = useState<number | null>(null);
   const [locating, setLocating] = useState<string | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const { error, busy, submit } = useSubmit(onDone);
@@ -182,7 +184,11 @@ function FieldReportForm({ alert, onDone, onCancel }: { alert: any; onDone: (m: 
     if (!navigator.geolocation) { setLocating(t("case.gps_unavailable")); return; }
     setLocating(t("case.gps_finding"));
     navigator.geolocation.getCurrentPosition(
-      (p) => { setGps({ lat: p.coords.latitude.toFixed(6), lon: p.coords.longitude.toFixed(6) }); setLocating(t("case.gps_found", { m: Math.round(p.coords.accuracy) })); },
+      (p) => {
+        setGps({ lat: p.coords.latitude.toFixed(6), lon: p.coords.longitude.toFixed(6) });
+        setAccuracy(Number.isFinite(p.coords.accuracy) ? Math.round(p.coords.accuracy) : null);
+        setLocating(t("case.gps_found", { m: Math.round(p.coords.accuracy) }));
+      },
       () => setLocating(t("case.gps_failed")),
       { enableHighAccuracy: true, timeout: 15000 },
     );
@@ -193,7 +199,11 @@ function FieldReportForm({ alert, onDone, onCancel }: { alert: any; onDone: (m: 
     body.append("outcome", outcome);
     body.append("findings", findings);
     body.append("observed_at", new Date(when).toISOString());
-    if (gps.lat && gps.lon) { body.append("lat", gps.lat); body.append("lon", gps.lon); }
+    if (gps.lat && gps.lon) {
+      body.append("lat", gps.lat);
+      body.append("lon", gps.lon);
+      if (accuracy != null) body.append("gps_accuracy_m", String(accuracy));
+    }
     photos.forEach((p) => body.append("photos", p));
     void submit(`/alerts/${alert.id}/field-report`, { body }, "case.reported");
   };
@@ -212,8 +222,8 @@ function FieldReportForm({ alert, onDone, onCancel }: { alert: any; onDone: (m: 
         <label className="field">{t("case.visited_at")}<input type="datetime-local" value={when} max={localNow()} onChange={(e) => setWhen(e.target.value)} data-testid="fr-when" /></label>
         <div className="gps-row">
           <button type="button" className="btn secondary sm" onClick={locate}><LocateFixed aria-hidden="true" />{t("case.use_gps")}</button>
-          <label className="field"><span className="sr-only">{t("case.lat")}</span><input inputMode="decimal" placeholder={t("case.lat")} aria-label={t("case.lat")} value={gps.lat} onChange={(e) => setGps({ ...gps, lat: e.target.value })} /></label>
-          <label className="field"><span className="sr-only">{t("case.lon")}</span><input inputMode="decimal" placeholder={t("case.lon")} aria-label={t("case.lon")} value={gps.lon} onChange={(e) => setGps({ ...gps, lon: e.target.value })} /></label>
+          <label className="field"><span className="sr-only">{t("case.lat")}</span><input inputMode="decimal" placeholder={t("case.lat")} aria-label={t("case.lat")} value={gps.lat} onChange={(e) => { setGps({ ...gps, lat: e.target.value }); setAccuracy(null); }} /></label>
+          <label className="field"><span className="sr-only">{t("case.lon")}</span><input inputMode="decimal" placeholder={t("case.lon")} aria-label={t("case.lon")} value={gps.lon} onChange={(e) => { setGps({ ...gps, lon: e.target.value }); setAccuracy(null); }} /></label>
         </div>
         {locating && <p className="small muted" role="status">{locating}</p>}
         <div className="photo-pick">
@@ -243,7 +253,11 @@ function RecommendForm({ alert, onDone, onCancel }: { alert: any; onDone: (m: st
   const report = (alert.field_reports ?? []).at(-1);
   return (
     <StepForm title={t("case.recommend")} help={t("case.recommend_help")} testId="form-recommend" onCancel={onCancel}>
-      {alert.state === "FIELD_REPORTED" && report && <p className="note"><b>{t("case.based_on", { name: report.field_officer })}</b> {t(`case.outcome.${report.outcome}`)}</p>}
+      {alert.state === "FIELD_REPORTED" && report && (
+        <p className="note"><b>{t("case.based_on", { name: report.field_officer })}</b> {t(`case.outcome.${report.outcome}`)}
+          {report.check && <> · <span data-testid="recommend-check">{t("fieldcheck.inline", { score: Math.round(report.check.score), band: t(`fieldcheck.band.${report.check.band}`) })}</span></>}
+        </p>
+      )}
       <form className="step-form" onSubmit={(e) => {
         e.preventDefault();
         void submit(`/alerts/${alert.id}/recommendation`, { json: { recommendation: rec, note, ...(citizen ? { citizen_department: dept || null, citizen_false_report: falseReport } : {}) } }, "case.recommended");
@@ -305,6 +319,55 @@ export function CaseworkSteps({ alert, steps, onDone }: { alert: any; steps: Ste
   );
 }
 
+export const CHECK_TONE: Record<string, string> = { high: "ok", medium: "review", low: "open" };
+
+/** One factor of a report check in words, with any detail it carries. */
+export function checkText(key: string, d: any, t: (k: string, o?: any) => string): string {
+  const basis = d.basis ? t(`fieldcheck.basis.${d.basis}`) : "";
+  return t(key, { ...d, basis });
+}
+
+/**
+ * The check of a field report against its incident (D-087): how far the officials can rely on it, every
+ * point explained, and what needs a look. For the district officer, the senior official and the admin;
+ * the server never sends it to a field officer. Not a finding: officials decide.
+ */
+export function FieldCheck({ check }: { check: any }) {
+  const { t } = useTranslation();
+  if (!check) return null;
+  const band: string = check.band;
+  return (
+    <div className={`field-check check-${band}`} data-testid="field-check">
+      <div className="risk-head">
+        <b className="field-check-title"><ClipboardCheck aria-hidden="true" />{t("fieldcheck.title")}</b>
+        <span className="risk-private small"><Lock aria-hidden="true" />{t("fieldcheck.private")}</span>
+      </div>
+      <div className="risk-figure">
+        <b className="risk-score" data-testid="field-check-score">{Math.round(check.score)}</b>
+        <span className="risk-of">/100</span>
+        <span className={`pill ${CHECK_TONE[band] ?? "closed"}`}>{t(`fieldcheck.band.${band}`)}</span>
+      </div>
+      <div className="check-meter" aria-hidden="true"><span style={{ width: `${Math.max(2, Math.min(100, check.score))}%` }} /></div>
+      <p className="field-check-use">{t(`fieldcheck.use.${band}`)}</p>
+      {check.attention?.length > 0 && (
+        <div className="field-check-attention" data-testid="field-check-attention">
+          <p className="small"><b>{t("fieldcheck.attention_title")}</b></p>
+          <ul>{check.attention.map((a: any) => (
+            <li key={a.key}><AlertTriangle aria-hidden="true" />{checkText(`fieldcheck.attention.${a.key}`, a, t)}</li>
+          ))}</ul>
+        </div>
+      )}
+      <details className="field-check-why">
+        <summary className="small">{t("fieldcheck.why")}</summary>
+        <ul className="risk-factors">{check.factors.map((f: any) => (
+          <li key={f.key}><span>{checkText(`fieldcheck.factor.${f.key}`, f, t)}</span><b className={f.points < 0 ? "minus" : "plus"}>{f.points > 0 ? `+${f.points}` : f.points}</b></li>
+        ))}</ul>
+      </details>
+      <p className="small muted">{t("fieldcheck.note", { version: check.rule_version })}</p>
+    </div>
+  );
+}
+
 /** Where the casework stands: the field visit, the field reports with their evidence, the recommendation. */
 export function FieldWork({ a }: { a: any }) {
   const { t, i18n } = useTranslation();
@@ -335,6 +398,7 @@ export function FieldWork({ a }: { a: any }) {
               <p className="field-findings">{r.findings}</p>
               <p className="small muted">
                 {r.lat != null ? <span className="mono">{Number(r.lat).toFixed(5)}, {Number(r.lon).toFixed(5)}</span> : t("case.no_gps")}
+                {r.gps_accuracy_m != null && <> ({t("case.gps_accuracy", { m: Math.round(r.gps_accuracy_m) })})</>}
                 {" · "}{t("case.photos_count", { count: r.photos })}
               </p>
               {r.photos > 0 && (
@@ -344,6 +408,7 @@ export function FieldWork({ a }: { a: any }) {
                   ))}
                 </div>
               )}
+              <FieldCheck check={r.check} />
             </li>
           ))}
         </ol>

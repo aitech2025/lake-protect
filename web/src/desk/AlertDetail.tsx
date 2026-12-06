@@ -9,6 +9,7 @@ import { NavigateTo } from "../components/Navigate";
 import { ImageSeriesPanel } from "./ImageSeries";
 import { IncidentThread } from "./IncidentThread";
 import { RiskPanel, RiskPill } from "./RiskPanel";
+import { SharperImagePanel } from "./SharperImage";
 import { WhatChanged } from "./WhatChanged";
 import { Segmented } from "../components/Segmented";
 import { DatedBracket } from "../components/DatedBracket";
@@ -160,7 +161,7 @@ export function AlertDetail() {
             </div>
           ) : null}
 
-          <EventsAndImages a={a} />
+          <EventsAndImages a={a} onDone={reload} />
 
           <FieldWork a={a} />
           {a.officer && <CitizenMain a={a} onDone={reload} />}
@@ -263,13 +264,15 @@ export function AlertDetail() {
   );
 }
 
-type Tab = "timeline" | "images";
+type Tab = "timeline" | "images" | "sharper";
+const TABS: Tab[] = ["timeline", "images", "sharper"];
 
-/** The incident's timeline and its satellite images, as two tabs (D-079); the tab is kept in the address. */
-function EventsAndImages({ a }: { a: any }) {
+/** The incident's timeline, its satellite images and the sharper image asked for, as tabs (D-079); the tab is kept in the address. */
+function EventsAndImages({ a, onDone }: { a: any; onDone: () => void }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "images" ? "images" : "timeline";
+  const asked = params.get("tab") as Tab | null;
+  const tab: Tab = asked && TABS.includes(asked) ? asked : "timeline";
   const pick = (next: Tab) => setParams((prev) => {
     const q = new URLSearchParams(prev);
     if (next === "timeline") q.delete("tab");
@@ -279,8 +282,9 @@ function EventsAndImages({ a }: { a: any }) {
   return (
     <div className="incident-tabs" data-testid="incident-tabs">
       <Segmented mode="tabs" label={t("incident.tabs")} value={tab} onChange={pick}
-        options={[{ value: "timeline", label: t("thread.title"), testId: "tab-timeline" }, { value: "images", label: t("series.tab"), testId: "tab-images" }]} />
-      {tab === "timeline" ? <IncidentThread a={a} /> : <ImageSeriesPanel a={a} />}
+        options={[{ value: "timeline", label: t("thread.title"), testId: "tab-timeline" }, { value: "images", label: t("series.tab"), testId: "tab-images" },
+          { value: "sharper", label: t("act.sharper_title"), testId: "tab-sharper", count: a.imagery_requests?.length || null }]} />
+      {tab === "timeline" ? <IncidentThread a={a} /> : tab === "images" ? <ImageSeriesPanel a={a} /> : <SharperImagePanel a={a} onDone={onDone} />}
     </div>
   );
 }

@@ -39,6 +39,8 @@ def sanitise(content: bytes, fmt: str) -> tuple[bytes, list[str]]:
         return _sanitise_csv(content)
     if fmt == "geojson":
         return _sanitise_geojson(content)
+    if fmt == "kml":
+        return _sanitise_kml(content)
     raise ValueError(f"Unknown format {fmt}")
 
 
@@ -72,3 +74,28 @@ def _sanitise_geojson(content: bytes) -> tuple[bytes, list[str]]:
     if not dropped:
         return content, []
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), sorted(dropped)
+
+
+def _sanitise_kml(content: bytes) -> tuple[bytes, list[str]]:
+    """A KML file without the personal fields of its schema and its placemarks' data. A file with no
+    personal field is stored exactly as received."""
+    import xml.etree.ElementTree as ET
+
+    head = content[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        return content, []  # the connector refuses it when it reads the file
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError:
+        return content, []
+    ns = "{http://www.opengis.net/kml/2.2}"
+    dropped: set[str] = set()
+    for tag in ("SimpleField", "SimpleData", "Data"):
+        for parent in root.iter():
+            for el in [c for c in parent if c.tag == f"{ns}{tag}" and is_personal(c.get("name") or "")]:
+                dropped.add(el.get("name"))
+                parent.remove(el)
+    if not dropped:
+        return content, []
+    ET.register_namespace("", ns.strip("{}"))
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True), sorted(dropped)

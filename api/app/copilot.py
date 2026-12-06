@@ -2,21 +2,28 @@
 
 Read-only, in three steps, so what the model can reach is fixed by code:
 
-1. **Plan.** Claude turns the question into a search (structured output: area, names, kinds of record,
+1. **Plan.** The model turns the question into a search (structured output: area, names, kinds of record,
    incident states, change types, a time window). It sees the area names the official may use, never
    any record.
 2. **Search.** This module runs that search against the database with the official's own access rules
    (app.access, D-067): a district officer finds only their areas; records are State-level. It reads
    metadata only: names, areas, boundary status, incident states, document titles and references.
    No citizen's name or number, no owner or claimant, and no file contents ever reach the model.
-3. **Answer.** Claude writes a short answer from those results alone, linking every record it names.
+3. **Answer.** The model writes a short answer from those results alone, linking every record it names.
 
 Every question is in the audit log with the search it became and how many records it returned. The
 copilot never changes anything, and it reports physical change only: it makes no legal finding and
 recommends no action against anyone (CONTEXT.md section 6.8, AGENTS.md).
 
-Configuration: LP_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY); LP_COPILOT_MODEL, default claude-opus-5-5.
-Without a key the page says the copilot is not set up.
+Configuration, one of two models (D-086):
+- **Claude (Anthropic):** LP_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY); LP_COPILOT_MODEL, default claude-opus-5-5.
+- **Gemini (Google):** LP_GEMINI_API_KEY; LP_GEMINI_MODEL, default gemini-3.8-flash. Called through Google's
+  Interactions API over plain HTTP, with `store` off. On Gemini's free tier Google may use what is sent (the
+  question and the records' metadata) to improve its products; the paid tier does not. When that model is
+  busy at Google, out of free quota or not available, LP_GEMINI_FALLBACK_MODELS are asked in turn (default
+  gemini-3.5-flash, gemini-2.5-flash); the audit log names the model that answered.
+LP_COPILOT_PROVIDER picks one when both keys are set ("anthropic" or "gemini"); empty means Claude when its key
+is set, else Gemini. Without a key the page says the copilot is not set up.
 """
 from __future__ import annotations
 
@@ -39,6 +46,11 @@ STATES = ["OPEN", "UNDER_REVIEW", "FIELD_VISIT", "FIELD_REPORTED", "RECOMMENDED"
 CHANGES = ["building", "small_structure", "soil_fill", "levelling", "clearing", "other"]
 KINDS = ["locations", "incidents", "documents", "permits", "works", "court-cases"]
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+GEMINI_REVISION = "2026-05-20"  # the API revision the structured-output examples are written for
+GEMINI_MODEL_WAIT_S = 45.0  # the longest one Gemini model is waited for before the next is asked (D-086)
+GEMINI_QUESTION_S = 100.0  # one question in all, plan and answer: under the desk's 120 s wait for the API
+GEMINI_MIN_WAIT_S = 5.0  # less time than this left: no other model is asked
 
 
 class CopilotError(RuntimeError):
@@ -49,24 +61,193 @@ class NotConfigured(CopilotError):
     status_code = 503
 
 
+def _anthropic_key() -> bool:
+    return bool(settings.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
+def provider() -> str | None:
+    """The model behind the copilot (D-086): "anthropic", "gemini", or None when neither is set up."""
+    chosen = (settings.copilot_provider or "").strip().lower()
+    if chosen == "gemini":
+        return "gemini" if settings.gemini_api_key else None
+    if chosen == "anthropic":
+        return "anthropic" if _anthropic_key() else None
+    if _anthropic_key():
+        return "anthropic"
+    return "gemini" if settings.gemini_api_key else None
+
+
+def model_name() -> str | None:
+    return {"anthropic": settings.copilot_model, "gemini": settings.gemini_model}.get(provider() or "")
+
+
 def configured() -> bool:
-    if not (settings.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        return False
+    which = provider()
+    if which == "anthropic":
+        try:
+            import anthropic  # noqa: F401
+        except ImportError:
+            return False
+    return which is not None
+
+
+def gemini_models() -> list[str]:
+    """The Gemini models to ask, in order (D-086): LP_GEMINI_MODEL, then each of LP_GEMINI_FALLBACK_MODELS."""
+    out: list[str] = []
+    for m in [settings.gemini_model, *(settings.gemini_fallback_models or "").split(",")]:
+        m = (m or "").strip()
+        if m and m not in out:
+            out.append(m)
+    return out
+
+
+class Gemini:
+    """Google's Gemini through the Interactions API, over plain HTTP (D-086). Nothing is stored on Google's side.
+
+    `models` are asked in order, once each: a model that is busy at Google (5xx, "high demand", or no answer
+    within GEMINI_MODEL_WAIT_S), out of its free quota (429) or not available to the key (404) hands the
+    question to the next. The model that answers goes first for the rest of the question (the plan, then the
+    answer), and `model` names it. One question, both steps and every model, gets GEMINI_QUESTION_S in all,
+    so the desk (which waits 120 s for the API) hears back."""
+
+    def __init__(self, api_key: str, models: str | list[str], http=None, budget_s: float | None = None):
+        import time
+
+        import httpx
+
+        self.models = [models] if isinstance(models, str) else list(models)
+        self.model = self.models[0]
+        self.http = http or httpx.Client(timeout=120.0)
+        self.headers = {"x-goog-api-key": api_key, "Content-Type": "application/json", "Api-Revision": GEMINI_REVISION}
+        self.deadline = time.monotonic() + (GEMINI_QUESTION_S if budget_s is None else budget_s)
+
+    def complete(self, *, system: str, messages: list[dict], max_tokens: int, schema: dict | None, effort: str) -> str:
+        steps = [{"type": "user_input" if m["role"] == "user" else "model_output", "content": [{"type": "text", "text": m["content"]}]}
+                 for m in messages]
+        body = {"system_instruction": system, "input": steps, "store": False, "background": False,
+                "generation_config": {"max_output_tokens": max_tokens, "thinking_level": effort}}
+        if schema is not None:
+            body["response_format"] = {"type": "text", "mime_type": "application/json", "schema": _gemini_schema(schema)}
+        import time
+
+        tried: list[str] = []
+        last: CopilotError | None = None
+        for model in list(self.models):
+            if self.deadline - time.monotonic() < GEMINI_MIN_WAIT_S:
+                break  # no time left to wait for another model
+            tried.append(model)
+            try:
+                text_out = self._once(model, body, schema)
+            except CopilotError as exc:
+                if not getattr(exc, "next_model", False):
+                    raise
+                last = exc
+                continue
+            self.models.remove(model)
+            self.models.insert(0, model)
+            self.model = model
+            return text_out
+        if last is None:
+            raise CopilotError("Gemini did not answer in time: try again in a few minutes")
+        if len(tried) > 1:
+            raise CopilotError(f"{last} (asked {', '.join(tried)})")
+        raise last
+
+    def _once(self, model: str, body: dict, schema: dict | None) -> str:
+        import time
+
+        import httpx
+
+        wait = max(GEMINI_MIN_WAIT_S, min(GEMINI_MODEL_WAIT_S, self.deadline - time.monotonic()))
+        try:
+            r = self.http.post(GEMINI_URL, headers=self.headers, json={"model": model, **body}, timeout=httpx.Timeout(wait, connect=10.0))
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise CopilotError("The copilot cannot be reached: it needs internet") from exc
+        except httpx.TimeoutException as exc:  # reached Google, but the model did not answer in time: busy
+            raise _next(CopilotError("Gemini did not answer in time (busy at Google): try again in a few minutes")) from exc
+        except httpx.HTTPError as exc:  # the connection broke off mid-answer
+            raise _next(CopilotError("The connection to Gemini broke off: try again")) from exc
+        if r.status_code != 200:
+            raise _gemini_error(r, model)
+        out = r.json()
+        if isinstance(out, list):  # as Google wraps its errors, a reply may come in a list
+            out = out[0] if out and isinstance(out[0], dict) else {}
+        status = out.get("status")
+        if status in ("failed", "cancelled"):
+            detail = "; ".join(str(e.get("message", "")) for e in out.get("errors") or [])[:200]
+            raise _next(CopilotError("The copilot could not answer" + (f": {detail}" if detail else "")))
+        text_out = "".join(c.get("text", "") for s in out.get("steps") or [] if s.get("type") == "model_output"
+                           for c in s.get("content") or [] if c.get("type") == "text")
+        if status == "incomplete" and schema is not None:
+            raise CopilotError("The copilot's answer was cut short: ask a narrower question")
+        if not text_out.strip():
+            raise CopilotError("The copilot gave no answer")
+        return text_out
+
+
+def _next(exc: CopilotError) -> CopilotError:
+    """Mark an error that another Gemini model may not have: busy, out of quota, unavailable or failed."""
+    exc.next_model = True
+    return exc
+
+
+def _gemini_schema(schema):
+    """The plan's JSON Schema as Gemini takes it: an enum lists values only, nullability is in "type"."""
+    if isinstance(schema, dict):
+        out = {k: _gemini_schema(v) for k, v in schema.items()}
+        if isinstance(out.get("enum"), list):
+            out["enum"] = [v for v in out["enum"] if v is not None]
+        return out
+    if isinstance(schema, list):
+        return [_gemini_schema(v) for v in schema]
+    return schema
+
+
+def _gemini_error(r, model: str | None = None) -> CopilotError:
+    """Google's error, in plain words; the key is never echoed. Busy, out of quota and not available are
+    marked so the next model is asked (D-086)."""
     try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+        data = r.json()
+    except ValueError:
+        data = {}
+    if isinstance(data, list):  # Google may wrap the error in a list: [{"error": {...}}]
+        data = data[0] if data and isinstance(data[0], dict) else {}
+    err = (data.get("error") if isinstance(data, dict) else None) or {}
+    message = str(err.get("message") or "")
+    status = str(err.get("status") or "").upper()
+    reason = (status + " " + message).lower()
+    model = model or settings.gemini_model
+    if r.status_code == 429 or "resource_exhausted" in reason or "quota" in reason:
+        return _next(CopilotError("The copilot's free Gemini quota is used up for now: try again in a minute, or later today"))
+    if r.status_code in (401, 403) or "api key" in reason or "permission" in reason:
+        return NotConfigured("The copilot's Gemini API key was refused")
+    if r.status_code == 404 or status == "NOT_FOUND":
+        return _next(CopilotError(f"The copilot's model ({model}) is not available to this Gemini key"))
+    if r.status_code in (500, 502, 503, 504) or status in ("UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED"):
+        return _next(CopilotError("Gemini is busy at Google right now (high demand): try again in a few minutes"))
+    return CopilotError(f"The copilot could not answer ({r.status_code}{': ' + message[:160] if message else ''})")
 
 
 def _client():
+    which = provider()
     if not configured():
-        raise NotConfigured("The copilot is not set up: give the API an Anthropic API key (LP_ANTHROPIC_API_KEY)")
+        raise NotConfigured("The copilot is not set up: give the API an Anthropic API key (LP_ANTHROPIC_API_KEY) "
+                            "or a Gemini API key (LP_GEMINI_API_KEY)")
+    if which == "gemini":
+        return Gemini(settings.gemini_api_key, gemini_models())
     import anthropic
 
     # The key from settings when given; otherwise the SDK's own lookup (ANTHROPIC_API_KEY and others).
     kwargs = {"api_key": settings.anthropic_api_key} if settings.anthropic_api_key else {}
     return anthropic.Anthropic(timeout=120.0, max_retries=2, **kwargs)
+
+
+def _complete(client, *, system: str, messages: list[dict], max_tokens: int, schema: dict | None, effort: str) -> str:
+    """One answer from whichever model is set up: its text (JSON when a schema is given)."""
+    if isinstance(client, Gemini):
+        return client.complete(system=system, messages=messages, max_tokens=max_tokens, schema=schema, effort=effort)
+    config = {"effort": effort, **({"format": {"type": "json_schema", "schema": schema}} if schema is not None else {})}
+    return _first_text(_call(client, max_tokens=max_tokens, system=system, messages=messages, output_config=config))
 
 
 # 1. Plan ------------------------------------------------------------------------------------------
@@ -144,6 +325,13 @@ def _call(client, **kwargs):
     except anthropic.AuthenticationError as exc:
         raise NotConfigured("The copilot's API key was refused") from exc
     except anthropic.APIStatusError as exc:
+        # Say why when the API says why (no credit, a model the key cannot use), never the key itself.
+        reason = str(((getattr(exc, "body", None) or {}).get("error") or {}).get("message") or "") if isinstance(getattr(exc, "body", None), dict) else ""
+        if "credit balance" in reason.lower():
+            raise CopilotError("The copilot's Anthropic account has no credit left: add credits under Plans & Billing at "
+                               "console.anthropic.com, then ask again") from exc
+        if exc.status_code == 404 or "model" in reason.lower():
+            raise CopilotError(f"The copilot's model ({settings.copilot_model}) is not available to this API key") from exc
         raise CopilotError(f"The copilot could not answer ({exc.status_code})") from exc
     except anthropic.APIConnectionError as exc:
         raise CopilotError("The copilot cannot be reached: it needs internet") from exc
@@ -157,15 +345,16 @@ def plan(client, db: Session, user: User, question: str, history: list[dict]) ->
     for turn in history[-3:]:  # earlier questions in this conversation, so follow-ups make sense
         messages += [{"role": "user", "content": turn["question"]}, {"role": "assistant", "content": turn["answer"][:2000]}]
     messages.append({"role": "user", "content": question})
-    message = _call(
+    reply = _complete(
         client,
         max_tokens=8000,
         system=PLAN_SYSTEM.format(states=", ".join(STATES), changes=", ".join(CHANGES), areas=_areas_text(db, user)),
         messages=messages,
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": PLAN_SCHEMA}},
+        schema=PLAN_SCHEMA,
+        effort="low",
     )
     try:
-        out = json.loads(_first_text(message))
+        out = json.loads(reply)
     except json.JSONDecodeError as exc:
         raise CopilotError("The copilot could not read the question") from exc
     out["look_in"] = [k for k in out.get("look_in", []) if k in KINDS]
@@ -292,14 +481,15 @@ against a person. Officials decide.
 
 def answer(client, question: str, found: dict, language: str) -> str:
     payload = json.dumps(found, ensure_ascii=False, default=str)
-    message = _call(
+    reply = _complete(
         client,
         max_tokens=16000,
         system=ANSWER_SYSTEM.format(language="Telugu" if language == "te" else "English"),
         messages=[{"role": "user", "content": f"Records found:\n{payload}\n\nQuestion: {question}"}],
-        output_config={"effort": "medium"},
+        schema=None,
+        effort="medium",
     )
-    return _first_text(message).strip()
+    return reply.strip()
 
 
 def ask(db: Session, user: User, question: str, *, history: list[dict], language: str, now: dt.datetime) -> dict:
@@ -313,6 +503,8 @@ def ask(db: Session, user: User, question: str, *, history: list[dict], language
         found = search(db, user, p, now=now)
         reply = answer(client, question, found, language)
     counts = {k: len(v) for k, v in found.items() if k != "note"}
-    return {"answer": reply, "plan": p, "results": found, "counts": counts,
+    # The model that answered (D-086): with Gemini, a fallback when the first one was busy.
+    model = client.model if isinstance(client, Gemini) else settings.copilot_model
+    return {"answer": reply, "plan": p, "results": found, "counts": counts, "model": model,
             "scope": "Telangana" if access.statewide(user) else [f"{a['mandal']}, {a['district']}" if a.get("mandal") else a["district"]
                                                                   for a in routing.areas_of(db, user.id)]}

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, CalendarRange, Layers, MapPin, Radar, Repeat, Ruler, ScanSearch } from "lucide-react";
+import { ArrowRight, CalendarRange, History, Layers, MapPin, Radar, Repeat, Ruler, ScanSearch } from "lucide-react";
 import { fmtDate } from "../api";
 import { AuthImage } from "../components/Bits";
 import { Segmented } from "../components/Segmented";
@@ -19,16 +19,21 @@ export function CoverChange({ before, after }: { before?: string | null; after?:
   return <span className="cover-change" data-testid="cover-change">{before && <><Cover k={before} /><ArrowRight aria-hidden="true" /></>}<Cover k={after} /></span>;
 }
 
-/** The before and after images of the change, the change outlined in yellow: a swipe, or side by side. */
-function Compare({ alertId, before, after }: { alertId: number; before: string; after: string }) {
+/**
+ * The before and after images of the change, the change outlined in yellow (and filled on the newer image): a swipe,
+ * or side by side. Since detect-v3 (D-090) "before" is the place's 2015 reference image and "after" is now.
+ */
+function Compare({ alertId, before, after, beforeLabel, afterLabel }: {
+  alertId: number; before: string; after: string; beforeLabel: string; afterLabel: string;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [mode, setMode] = useState<"swipe" | "pair">("swipe");
   const [cut, setCut] = useState(50);
   // The images are centred on the change (pipeline chips.window_for): zooming in brings it up close.
   const [zoom, setZoom] = useState(true);
-  const beforeAlt = `${t("detail.before")}, ${fmtDate(before, lang)}`;
-  const afterAlt = `${t("detail.after")}, ${fmtDate(after, lang)}`;
+  const beforeAlt = `${beforeLabel}, ${fmtDate(before, lang)}`;
+  const afterAlt = `${afterLabel}, ${fmtDate(after, lang)}`;
   return (
     <div className="changed-compare">
       <div className="changed-tools">
@@ -42,15 +47,15 @@ function Compare({ alertId, before, after }: { alertId: number; before: string; 
             <AuthImage path={`/alerts/${alertId}/chips/after`} alt={afterAlt} className="swipe-img" />
             <div className="swipe-before"><AuthImage path={`/alerts/${alertId}/chips/before`} alt={beforeAlt} className="swipe-img" /></div>
             <span className="swipe-line" aria-hidden="true" />
-            <span className="swipe-tag left">{t("detail.before")} · {fmtDate(before, lang)}</span>
-            <span className="swipe-tag right">{t("detail.after")} · {fmtDate(after, lang)}</span>
+            <span className="swipe-tag left">{beforeLabel} · {fmtDate(before, lang)}</span>
+            <span className="swipe-tag right">{afterLabel} · {fmtDate(after, lang)}</span>
           </div>
           <input type="range" min={0} max={100} value={cut} onChange={(e) => setCut(Number(e.target.value))} aria-label={t("changed.slider")} data-testid="swipe-range" />
         </figure>
       ) : (
         <div className={`pair${zoom ? " zoomed" : ""}`} data-testid="image-pair">
-          <figure><AuthImage frame path={`/alerts/${alertId}/chips/before`} alt={beforeAlt} /><figcaption><b>{t("detail.before")}</b><span>{fmtDate(before, lang)}</span></figcaption></figure>
-          <figure><AuthImage frame path={`/alerts/${alertId}/chips/after`} alt={afterAlt} /><figcaption><b>{t("detail.after")}</b><span>{fmtDate(after, lang)}</span></figcaption></figure>
+          <figure><AuthImage frame path={`/alerts/${alertId}/chips/before`} alt={beforeAlt} /><figcaption><b>{beforeLabel}</b><span>{fmtDate(before, lang)}</span></figcaption></figure>
+          <figure><AuthImage frame path={`/alerts/${alertId}/chips/after`} alt={afterAlt} /><figcaption><b>{afterLabel}</b><span>{fmtDate(after, lang)}</span></figcaption></figure>
         </div>
       )}
       <p className="small muted"><i className="swatch-change" aria-hidden="true" />{t("changed.outlined")}</p>
@@ -76,6 +81,10 @@ export function WhatChanged({ a }: { a: any }) {
     { icon: CalendarRange, label: t("changed.when"),
       value: w.last_clear_at ? t("changed.between", { from: fmtDate(w.last_clear_at, lang), to: fmtDate(w.first_changed_at, lang) }) : t("changed.first_seen", { date: fmtDate(w.first_changed_at, lang) }),
       note: w.window_days ? t("changed.window", { count: w.window_days }) : null },
+    // detect-v3 (D-090): every place is compared with its reference image of late 2015 (or early 2016).
+    ...(w.vs_reference && w.reference_at ? [{ icon: History, label: t("changed.compared"),
+      value: t("changed.reference_value", { date: fmtDate(w.reference_at, lang) }),
+      note: w.reference_2016 ? t("changed.reference_2016") : t("changed.reference_note") }] : []),
     { icon: Repeat, label: t("changed.stayed"), value: t("changed.looks", { count: w.looks_changed }),
       note: [w.latest_look_at ? t("changed.latest", { date: fmtDate(w.latest_look_at, lang) }) : null, w.seen_again ? t("changed.seen_again", { count: w.seen_again }) : null].filter(Boolean).join(" · ") || null },
     { icon: Radar, label: t("changed.sensor"), value: w.radar ? t("changed.radar_yes") : t("changed.optical"),
@@ -103,7 +112,12 @@ export function WhatChanged({ a }: { a: any }) {
           );
         })}
       </dl>
-      {w.has_images && <Compare alertId={a.id} before={w.last_clear_at ?? w.first_changed_at} after={w.first_changed_at} />}
+      {w.has_images && (
+        <Compare alertId={a.id}
+          before={w.before_image_at ?? w.last_clear_at ?? w.first_changed_at} after={w.after_image_at ?? w.first_changed_at}
+          beforeLabel={w.vs_reference ? t("changed.reference") : t("detail.before")}
+          afterLabel={w.vs_reference ? t("changed.now") : t("detail.after")} />
+      )}
     </section>
   );
 }

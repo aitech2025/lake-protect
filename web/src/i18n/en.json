@@ -45,7 +45,9 @@
     "switch_language": "Switch language",
     "field_visits": "My field visits",
     "ask": "Ask GeoGuard",
-    "analytics": "Analysis and reports"
+    "analytics": "Analysis and reports",
+    "settings": "Settings",
+    "field_analysis": "Field visit analysis"
   },
   "login": {
     "title": "Sign in with a demo account",
@@ -320,7 +322,9 @@
     "incident.image_series_done": "Satellite images ready",
     "incident.image_series_failed": "Satellite images could not be fetched (worker will retry)",
     "citizen.incident_opened": "Incident opened from a citizen's report",
-    "incident.image_series_standard": "Standard view of the satellite images ready"
+    "incident.image_series_standard": "Standard view of the satellite images ready",
+    "incident.image_series_analysis": "Image series: what each clear look shows inside the outline",
+    "incident.field_report_checked": "Field report checked against the incident"
   },
   "notify": {
     "reviewer": "reviewer",
@@ -343,7 +347,7 @@
   },
   "assets": {
     "title": "Locations",
-    "real_note": "The real lakes use OpenStreetMap outlines, and outlines drawn by the admin are estimates too: for watching only, never for field action. Every watched location is screened from Sentinel-2 satellite images each week.",
+    "real_note": "The lakes' outlines come from the State's tank files (HYDRAA's ORR tanks and the Irrigation tank inventory), and from OpenStreetMap where neither has one. None is a notified boundary, and outlines drawn by the admin are estimates too: for watching only, never for field action. Every watched location is screened from Sentinel-2 satellite images each week.",
     "versions": "Boundary versions",
     "source": "Source",
     "valid": "In force from {{from}}",
@@ -655,7 +659,10 @@
       "water_to_built": "Water to built-up",
       "citizen_report": "Opened by a citizen's report: the outline is the reported spot, not a measured change",
       "satellite_change_seen": "The satellite review saw a change at the reported spot",
-      "placed_from_description": "Placed from the citizen's words, not a pin: check the place"
+      "placed_from_description": "Placed from the citizen's words, not a pin: check the place",
+      "vs_reference": "Compared with the reference image of late 2015",
+      "reference_2016": "Reference image from early 2016 (no clear look in late 2015)",
+      "single_reference_look": "Only one clear reference look"
     }
   },
   "sources": {
@@ -711,7 +718,8 @@
       "warning": "Warning",
       "survey_numbers": "Survey numbers added",
       "parcels": "Parcels",
-      "privacy": "Personal data removed"
+      "privacy": "Personal data removed",
+      "kept_preferred": "Kept the preferred source's outline"
     },
     "count": {
       "assets_created": "Assets created: {{count}}",
@@ -725,7 +733,10 @@
       "links_added": "Links: {{count}}",
       "parcels_loaded": "Parcels loaded: {{count}}",
       "parcels_unchanged": "Parcels unchanged: {{count}}",
-      "survey_numbers_updated": "Survey numbers updated: {{count}}"
+      "survey_numbers_updated": "Survey numbers updated: {{count}}",
+      "kept_preferred": "Preferred outline kept: {{count}}",
+      "created_not_watched": "In the register, not watched: {{count}}",
+      "documents_tagged": "Documents tagged: {{count}}"
     }
   },
   "land": {
@@ -778,7 +789,7 @@
       "CLOSED_AUTHORISED": "Closed by the legal check: it matches authorised works or a permit.",
       "CLOSED_OUT_OF_SCOPE": "Closed by the legal check: outside the boundary, buffer and watch ring."
     },
-    "tabs": "Timeline and satellite images"
+    "tabs": "Timeline, satellite images and sharper image"
   },
   "weeks": {
     "title": "Week by week",
@@ -834,7 +845,7 @@
     "my_area": "My area",
     "path": "Where you are",
     "not_recorded": "Area not recorded",
-    "area_source": "Districts and mandals of the OpenStreetMap lakes come from OpenStreetMap boundaries, and villages from the nearest OpenStreetMap place: not the revenue record.",
+    "area_source": "Districts and mandals come from OpenStreetMap boundaries where GeoGuard has them (around the ORR), else from the tank file's own names; villages from the tank file or the nearest OpenStreetMap place: not the revenue record.",
     "boundary": "{{n}} of {{total}} with a confirmed boundary",
     "no_clear_look": "{{n}} without a clear look",
     "ack_none": "No notifications to officials in the last 30 days",
@@ -1098,7 +1109,13 @@
     "citizen_reports": "Reports",
     "citizen_places": "Places made from reports",
     "planned_lede": "GeoGuard does not watch this kind of land yet. It joins the weekly screen once each item below is done.",
-    "none_here": "No locations here."
+    "none_here": "No locations here.",
+    "lake_views": "Lakes",
+    "lakes_watched": "Watched",
+    "lakes_register": "Tank register",
+    "start": "Start watching",
+    "start_warn": "The weekly screen includes it from the next run. Its outline is from the State's tank inventory and is not notified, so a change found there stays on the watch list until an official boundary is loaded.",
+    "register_only": "In the tank register, not watched yet. The admin can start watching it."
   },
   "citizen": {
     "tagline": "Weekly satellite watch over Telangana's lakes and government land",
@@ -1327,6 +1344,10 @@
     "provider": "Source",
     "why_sharper": "Why it is needed",
     "sharper_request": "Request a sharper image",
+    "sharper_no_source": "No sharper-image source is turned on. The admin turns the commercial and ISRO sources on in Satellites.",
+    "sharper_who": "The district officer or senior official working this incident can ask for a sharper image.",
+    "sharper_none": "No sharper image has been asked for yet.",
+    "sharper_area": "{{area}} sq km",
     "img_status": {
       "requested": "Waiting for the senior official",
       "approved": "Approved",
@@ -1955,13 +1976,14 @@
     "rec_by": "{{name}}, {{date}}",
     "awaiting_senior": "awaiting the senior official",
     "rec_department": "Passed to: {{dept}}",
-    "no_district_officer": "No district officer covers this place: the senior official takes the district officer's steps."
+    "no_district_officer": "No district officer covers this place: the senior official takes the district officer's steps.",
+    "gps_accuracy": "accurate to {{m}} m"
   },
   "copilot": {
     "title": "Ask GeoGuard",
     "lede": "Ask about locations, incidents, legal documents and records in plain words. Answers come from the records you may see, with links to each one.",
-    "not_set_up": "Ask GeoGuard is not set up: the admin needs to give the API an Anthropic API key (LP_ANTHROPIC_API_KEY in .env), then restart the API.",
-    "rules": "Read-only. It reports what the records show: a satellite change is physical change, not a legal finding. Each question is kept in the audit log; the question and the matching records' details go to Anthropic to write the answer.",
+    "not_set_up": "Ask GeoGuard is not set up: the admin needs to give the API an AI key in .env (LP_GEMINI_API_KEY for Google Gemini, or LP_ANTHROPIC_API_KEY for Claude), then restart the API.",
+    "rules": "Read-only. It reports what the records show: a satellite change is physical change, not a legal finding. Each question is kept in the audit log; the question and the matching records' details go to {{provider}} to write the answer.",
     "try": "Try asking:",
     "ex_open_lakes": "Which lakes in Ranga Reddy district have open incidents?",
     "ex_fill": "Where was land fill or levelling first seen in the last 90 days?",
@@ -2001,6 +2023,10 @@
       "case": "Case",
       "court": "Court",
       "hearing": "Next hearing"
+    },
+    "provider": {
+      "anthropic": "Anthropic (Claude)",
+      "gemini": "Google (Gemini)"
     }
   },
   "navigate": {
@@ -2067,7 +2093,53 @@
     "quicklook_title": "Quick look",
     "older": "Newest clear, before the months asked",
     "before_short": "Before",
-    "none_closeup_window": "No clear close-up in these months."
+    "none_closeup_window": "No clear close-up in these months.",
+    "outline_change": "Yellow outline: the change the weekly screen found.",
+    "outline_spot": "Yellow outline: the spot the citizen reported.",
+    "outline_rest": "The other lines are the location's boundary and buffer.",
+    "analysis": {
+      "wait": "Measuring each clear look inside the outline. This follows the standard view.",
+      "error": "The outline could not be analysed ({{error}}). The pictures stand; no change is assumed.",
+      "title": "What each clear look shows",
+      "lede": "For every look in which at least {{pct}}% of the outline was clear: the land cover inside the outline, and on the ground {{near}} to {{far}} m around it, so a change of the place alone can be told from one of the whole area, such as the season. Land cover only; officials decide what it means.",
+      "none": "No look from {{from}} to {{to}} saw the outline clearly. That is not the same as no change.",
+      "inside_label": "Inside the outline:",
+      "changed_one": "{{from}} until {{before}}; {{to}} since {{since}} ({{count}} look).",
+      "changed_other": "{{from}} until {{before}}; {{to}} since {{since}}, on each of the {{count}} looks since.",
+      "changed_once_one": "{{from}} until {{before}}; {{to}} on the latest look only ({{since}}), so it has not held yet.",
+      "changed_once_other": "{{from}} until {{before}}; {{to}} on the latest look only ({{since}}), so it has not held yet.",
+      "same": "{{cover}} at the first look ({{from}}) and at the latest ({{to}}).",
+      "around_label": "Around it:",
+      "around_none": "Not clear enough to describe.",
+      "around_same": "{{cover}} at the first look and the latest.",
+      "around_changed": "{{start}} at the first look, {{latest}} at the latest: the ground around changed too, which may be the season.",
+      "period_one": "{{count}} clear look from {{from}} to {{to}}, of {{searched}} in the catalogue.",
+      "period_other": "{{count}} clear looks from {{from}} to {{to}}, of {{searched}} in the catalogue.",
+      "keys": "Land cover chart: use the left and right arrow keys to step through the looks",
+      "legend": "Land cover",
+      "chart_cover": "Land cover inside the outline, each clear look",
+      "chart_index": "Greenness and wetness, inside the outline and around it",
+      "ndvi": "Greenness (NDVI)",
+      "mndwi": "Wetness (MNDWI)",
+      "inside": "Inside the outline",
+      "around": "Around it",
+      "around_key": "Around it ({{near}} to {{far}} m out)",
+      "last_clear": "Last clear look",
+      "first_changed": "First changed",
+      "tip_clear": "{{pct}}% of the outline clear",
+      "tip_pair": "Inside / around",
+      "table": "Every look as a table",
+      "col": {
+        "date": "Date",
+        "clear": "Outline clear",
+        "cover": "Land cover inside",
+        "ndvi_in": "Greenness inside",
+        "ndvi_around": "Greenness around",
+        "mndwi_in": "Wetness inside",
+        "mndwi_around": "Wetness around"
+      },
+      "note": "Measured by the satellite worker with the weekly screen's own land-cover classes ({{rules}}). It describes land cover only; it is not a finding."
+    }
   },
   "analytics": {
     "title": "Analysis and reports",
@@ -2170,7 +2242,15 @@
     "notified_plain": "Officials notified",
     "told": "Told: {{names}}",
     "citizen_told": "Update sent to the citizen ({{ref}})",
-    "risk": "Risk score {{score}} ({{band}}), {{level}} confidence"
+    "risk": "Risk score {{score}} ({{band}}), {{level}} confidence",
+    "analysis_one": "Outline analysed: {{count}} clear look",
+    "analysis_other": "Outline analysed: {{count}} clear looks",
+    "analysis_failed": "The outline could not be analysed",
+    "analysis_change": "Inside the outline: {{from}} to {{to}} since {{since}}",
+    "analysis_same": "Inside the outline: {{cover}} at the first look and the latest",
+    "field_checked": "Field report checked: {{score}} ({{band}})",
+    "field_checked_look_one": "{{count}} point needs a look",
+    "field_checked_look_other": "{{count}} points need a look"
   },
   "risk": {
     "title": "Risk score",
@@ -2259,7 +2339,8 @@
       "vegetation_or_bare": "Vegetation or bare ground",
       "bare": "Bare ground",
       "built": "Built-up",
-      "land": "Land"
+      "land": "Land",
+      "other": "Other ground"
     },
     "means": {
       "soil_fill": "Water at the edge has become bare ground: earth or debris appears to have been filled in.",
@@ -2295,7 +2376,229 @@
     "swipe": "Swipe",
     "pair": "Side by side",
     "slider": "Move to compare the before and after images",
-    "outlined": "The change is outlined in yellow on both images; the lake boundary in blue, the buffer in red.",
-    "zoom": "Zoom in on the change"
+    "outlined": "The change is outlined in yellow on both images and shaded on the newer one; the lake boundary in blue, the buffer in red.",
+    "zoom": "Zoom in on the change",
+    "reference": "Reference",
+    "now": "Now",
+    "compared": "Compared with",
+    "reference_value": "The reference image of {{date}}",
+    "reference_note": "Every change is measured against the place as it was in late 2015.",
+    "reference_2016": "No clear look here in late 2015: the earliest clear look of early 2016 is used."
+  },
+  "fieldcheck": {
+    "title": "Check of the field report",
+    "private": "Officials only, not the field officer",
+    "inline": "Report check {{score}} · {{band}}",
+    "band": {
+      "high": "Well supported",
+      "medium": "Partly supported",
+      "low": "Weakly supported"
+    },
+    "use": {
+      "high": "The visit, its photos and the satellite fit together. It can support a recommendation; officials decide.",
+      "medium": "Some of it could not be checked, or does not fit. Read what needs a look before relying on it.",
+      "low": "Little in it can be checked against the place. Consider returning it for another visit or more evidence."
+    },
+    "attention_title": "Needs a look",
+    "why": "How the check was made",
+    "note": "A rule-based check ({{version}}) of how far the report can be relied on as evidence. It does not judge the place and it is not a finding: officials decide.",
+    "basis": {
+      "weekly_screen": "the weekly screen",
+      "satellite_review": "the satellite check of the citizen's report",
+      "image_series": "the image series"
+    },
+    "factor": {
+      "base": "Starting point",
+      "no_gps": "No GPS position for the visit",
+      "distance": "Visit about {{distance_m}} m from the change (within {{within_m}} m)",
+      "far": "Visit about {{distance_m}} m from the change",
+      "accuracy_good": "The phone's position was accurate to {{accuracy_m}} m",
+      "accuracy_poor": "The phone's position was accurate only to {{accuracy_m}} m",
+      "no_photos": "No photos",
+      "photos_one": "{{count}} photo",
+      "photos_other": "{{count}} photos",
+      "photo_taken_near": "A photo was taken within {{hours}} hours of the visit",
+      "photo_taken_far_one": "{{count}} photo was taken {{hours}} hours from the visit time",
+      "photo_taken_far_other": "{{count}} photos were taken up to {{hours}} hours from the visit time",
+      "photo_located_near": "A photo was taken within {{within_m}} m of the change",
+      "photo_located_far_one": "{{count}} photo was taken {{distance_m}} m from the change",
+      "photo_located_far_other": "{{count}} photos were taken up to {{distance_m}} m from the change",
+      "photo_reused_one": "{{count}} photo is the same file as one already held on another visit or a citizen's report",
+      "photo_reused_other": "{{count}} photos are the same files as ones already held on another visit or a citizen's report",
+      "visit_before_assignment": "The visit time is before the field officer was sent",
+      "late_report": "Reported {{days}} days after the visit",
+      "detailed": "Findings written in detail ({{words}} words)",
+      "brief": "Findings very brief ({{words}} words)",
+      "agrees_change": "Fits {{basis}}, which saw a change",
+      "agrees_no_change": "Fits {{basis}}, which saw no change",
+      "disagrees_strong": "No change found on site, but {{basis}} saw one that held on radar or on later screens",
+      "disagrees": "No change found on site, but {{basis}} saw one",
+      "earlier_report_differs": "An earlier report on this incident found otherwise"
+    },
+    "attention": {
+      "no_gps": "No GPS position: where the visit was cannot be checked",
+      "far": "The visit's position is about {{distance_m}} m from the change",
+      "accuracy_poor": "The position is accurate only to {{accuracy_m}} m",
+      "no_photos": "No photos with the report",
+      "photo_taken_far_one": "{{count}} photo was taken {{hours}} hours from the visit time",
+      "photo_taken_far_other": "{{count}} photos were taken up to {{hours}} hours from the visit time",
+      "photo_located_far_one": "{{count}} photo was taken {{distance_m}} m from the change",
+      "photo_located_far_other": "{{count}} photos were taken up to {{distance_m}} m from the change",
+      "photo_reused_one": "{{count}} photo is already held on another visit or a citizen's report",
+      "photo_reused_other": "{{count}} photos are already held on another visit or a citizen's report",
+      "visit_before_assignment": "The visit time is before the field officer was sent: check the date",
+      "late_report": "Reported {{days}} days after the visit",
+      "brief": "The findings are very brief ({{words}} words)",
+      "disagrees_strong": "Found no change, but {{basis}} saw one that held on radar or on later screens",
+      "disagrees": "Found no change, but {{basis}} saw one",
+      "earlier_report_differs": "An earlier report on this incident found otherwise",
+      "cannot_access": "The officer could not reach the place: this report cannot support a decision"
+    }
+  },
+  "register": {
+    "title": "Tank register",
+    "lede": "Every tank in the State's files that is not watched yet: the Irrigation and CAD tank inventory and HYDRAA's ORR tanks. Their outlines are not notified. Open a tank to see it; the admin can start watching it there.",
+    "search": "Search",
+    "search_hint": "Tank, village, mandal or ID",
+    "district": "District",
+    "all_districts": "All districts",
+    "count_one": "{{n}} tank",
+    "count_other": "{{n}} tanks",
+    "none": "No tanks match.",
+    "more": "Show {{n}} more",
+    "source": {
+      "irrigation_inventory": "Irrigation tank inventory",
+      "hydraa_orr": "HYDRAA ORR tanks"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "lede": "What the weekly screen compares with, how incidents and field reports are scored, and satellite pulls now. Every change is kept as a new version with your reason, and audited.",
+    "sections": "Settings sections",
+    "tab": {
+      "baseline": "Baseline",
+      "risk": "Risk score",
+      "field_check": "Field report check",
+      "pulls": "Satellite pull now"
+    },
+    "field_analysis": "Field visit analysis",
+    "in_force": "In force",
+    "from_app": "Set here",
+    "from_file": "The rule file",
+    "from": "From",
+    "to": "To",
+    "date": "Date",
+    "reason": "Why (required, kept with the change)",
+    "save": "Save",
+    "history": "Earlier versions",
+    "no_history": "No change made here yet: the rule file is in force.",
+    "baseline": {
+      "title": "Baseline",
+      "lede": "Every watched place is compared with its reference image: the clear looks of these dates, combined. A change is then dated with one look a year in the same months.",
+      "reference": "Reference image",
+      "fallback": "Where the reference has no clear look",
+      "cutoff": "Cut-off date",
+      "following": "{{n}} places follow it",
+      "reference_help": "One season, at most 120 days. Sentinel-2's first images over Telangana are from late 2015.",
+      "fallback_help": "Sentinel-2 recorded only part of the area in 2015. A place with no clear reference look takes its earliest clear look of these dates.",
+      "cutoff_help": "HYDRAA's cut-off: a change already there by this date is kept as a closed record, not opened as an incident.",
+      "effect": "The next weekly screen, or a pull, uses the new dates. Incidents already made keep their images and their legal check. A new cut-off moves the places that follow the present one; a place added with its own baseline keeps it.",
+      "saved_one": "Saved. {{count}} place moved to the new cut-off.",
+      "saved_other": "Saved. {{count}} places moved to the new cut-off."
+    },
+    "rules": {
+      "title_risk": "Risk score rules",
+      "title_field_check": "Field report check rules",
+      "lede_risk": "The points behind every incident's risk score, a triage aid for officials. The incident list is ordered by it. It is never a finding.",
+      "lede_field_check": "The points behind the check of every field report: how far it can be relied on as evidence. Shown to the district officer, the senior official and you; never to the field officer.",
+      "version": "Version in force",
+      "file_version": "Version in the rule file",
+      "edit": "The rules (YAML)",
+      "help": "Give the changed rules a new version. Every setting of the file must stay, with the same kind of value; the rules are tried on sample cases before they are kept.",
+      "save": "Check and save as a new version",
+      "undo": "Undo my edits",
+      "saved_risk_one": "Rules {{version}} are in force. {{count}} incident was scored again.",
+      "saved_risk_other": "Rules {{version}} are in force. {{count}} incidents were scored again.",
+      "saved_check": "Rules {{version}} are in force. Run the field visit analysis to check the reports again.",
+      "note": "Each score keeps the version it was made with, so earlier scores can still be explained."
+    },
+    "pulls": {
+      "title": "Satellite pull now",
+      "lede": "Run the satellite screen now, outside the weekly schedule, for one district, chosen places or all {{count}} watched places.",
+      "last_weekly": "Last weekly screen: {{date}} ({{version}})",
+      "scope": "Which places",
+      "scope_district": "One district",
+      "scope_assets": "Chosen places",
+      "scope_all": "All {{count}}",
+      "choose": "Choose a district",
+      "district_option": "{{name}} ({{count}} watched)",
+      "places": "Place IDs",
+      "places_help": "The IDs shown on each location's page, such as hydraa-orr-235, separated by commas. Only watched places.",
+      "how": "The satellite worker starts it within about five minutes. It compares each place with its reference image and the yearly looks, then sends any change in the usual way. A pull of every place takes hours. It does not move the weekly schedule.",
+      "ask": "Pull now",
+      "queued": "Asked. The satellite worker starts it within about five minutes.",
+      "recent": "Recent pulls",
+      "none": "No pull asked for yet.",
+      "cancel": "Cancel",
+      "everything": "Every watched place",
+      "n_places_one": "{{count}} place",
+      "n_places_other": "{{count}} places",
+      "result": "{{assets}} places screened, {{changes}} changes sent",
+      "col": {
+        "asked": "Asked",
+        "status": "Status",
+        "result": "Result"
+      },
+      "status": {
+        "queued": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      }
+    }
+  },
+  "fieldanalysis": {
+    "title": "Field visit analysis",
+    "lede": "Every field report you may see, with the rule-based check of how far it can be relied on as evidence.",
+    "private": "For the district officer, the senior official and the admin only. Not shown to the field officer. A check, not a finding: officials decide.",
+    "rerun": "Check all reports again",
+    "running": "Checking…",
+    "rerun_done_one": "{{count}} report checked again under {{version}}.",
+    "rerun_done_other": "{{count}} reports checked again under {{version}}.",
+    "reports": "Field reports",
+    "checked": "{{count}} checked",
+    "average": "Average check",
+    "rules": "Rules {{version}}",
+    "reasons": "What most often needs a look",
+    "filters": "Filter the reports",
+    "outcome": "What the officer found",
+    "band": "Check",
+    "all": "All",
+    "empty_title": "No field reports yet",
+    "empty": "Field reports appear here when field officers submit their visits.",
+    "not_checked": "Not checked yet",
+    "visited": "Visited {{date}}",
+    "col": {
+      "incident": "Incident",
+      "place": "Place",
+      "officer": "Field officer",
+      "check": "Check"
+    },
+    "reason": {
+      "no_gps": "No GPS position",
+      "far": "Visit far from the change",
+      "accuracy_poor": "Position not accurate",
+      "no_photos": "No photos",
+      "photo_taken_far": "Photo taken long before or after the visit",
+      "photo_located_far": "Photo taken away from the change",
+      "photo_reused": "Photo already held elsewhere",
+      "visit_before_assignment": "Visit dated before the assignment",
+      "late_report": "Reported late",
+      "brief": "Findings very brief",
+      "disagrees_strong": "Disagrees with a strong satellite change",
+      "disagrees": "Disagrees with the satellite",
+      "earlier_report_differs": "An earlier report found otherwise",
+      "cannot_access": "Could not reach the place"
+    }
   }
 }

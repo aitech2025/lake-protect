@@ -8,9 +8,11 @@ One run reads one source and, for every record:
 2. validates it: a polygon, in the right place (Telangana for real data, the open sea for the
    fictional samples), and accurate enough;
 3. matches it to an asset: by this source's ID, by another department's ID it cites, or by
-   overlap with an asset's current outline;
-4. reconciles its boundary with the current one. It never lowers a boundary's status, and when
-   two sources disagree at the same status it keeps the current boundary and reports a conflict;
+   overlap with an asset's current outline (for some sources, also by lying mostly inside it, or
+   holding it: D-088);
+4. reconciles its boundary with the current one. It never lowers a boundary's status. When two
+   sources disagree at the same status, the source the owner preferred wins (D-088); otherwise it
+   keeps the current boundary and reports a conflict;
 5. publishes: a new asset, or a new boundary version (append-only), with the cohort following the
    status. Survey-number parcels are stored with land category and extent, and each asset's survey
    numbers are refreshed from the parcels it touches;
@@ -113,6 +115,8 @@ class _Run:
         self.reused: set[str] = set()
         self.touched_assets: set[int] = set()
         self.parcel_assets: set[int] = set()
+        # The record of this run that gave each asset its outline: a second may not replace it (D-088).
+        self.outlined_by: dict[int, str] = {}
         bbox = self.cfg["sample_bbox"] if self.is_sample else self.cfg["real_bbox"]
         self.area = box(*bbox)
         self.area_name = "the open-sea sample area" if self.is_sample else "Telangana"
@@ -173,23 +177,39 @@ class _Run:
         ))
         return self.db.get(Asset, asset_id) if asset_id else None
 
-    def _best_overlap(self, geometry: dict) -> tuple[int, float] | None:
-        row = self.db.execute(text(
+    def _overlaps(self, geometry: dict) -> list[dict]:
+        """Every asset whose current outline overlaps this one: the overlap over the union (iou), and
+        the share of this outline (inside) and of the asset's (holds) that the overlap covers. The
+        spatial index finds the outlines first, so a run stays quick with tens of thousands of assets."""
+        rows = self.db.execute(text(
             """
-            WITH g AS (SELECT ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326), 32644) AS m)
-            SELECT a.id,
-                   ST_Area(ST_Intersection(ST_Transform(b.geom, 32644), g.m))
-                     / NULLIF(ST_Area(ST_Union(ST_Transform(b.geom, 32644), g.m)), 0) AS iou
-            FROM assets a
-            JOIN LATERAL (SELECT bv.geom FROM boundaries bv
-                          WHERE bv.asset_id = a.id AND bv.kind IN ('ftl', 'parcel')
-                          ORDER BY bv.version DESC LIMIT 1) b ON true
-            CROSS JOIN g
-            WHERE a.is_demo = :demo AND ST_Intersects(b.geom, ST_Transform(g.m, 4326))
-            ORDER BY iou DESC NULLS LAST LIMIT 1
+            WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS d),
+                 near AS (SELECT DISTINCT b.asset_id FROM boundaries b, g
+                          WHERE b.kind IN ('ftl', 'parcel') AND ST_Intersects(b.geom, g.d)),
+                 cur AS (SELECT n.asset_id,
+                                (SELECT bv.geom FROM boundaries bv WHERE bv.asset_id = n.asset_id
+                                   AND bv.kind IN ('ftl', 'parcel') ORDER BY bv.version DESC LIMIT 1) AS geom
+                         FROM near n JOIN assets a ON a.id = n.asset_id WHERE a.is_demo = :demo),
+                 m AS (SELECT cur.asset_id, ST_Transform(cur.geom, 32644) AS c, ST_Transform(g.d, 32644) AS x
+                       FROM cur, g WHERE ST_Intersects(cur.geom, g.d))
+            SELECT asset_id, ST_Area(ST_Intersection(c, x)) AS inter, ST_Area(c) AS cur_area, ST_Area(x) AS rec_area,
+                   ST_Area(ST_Union(c, x)) AS union_area
+            FROM m
             """
-        ), {"g": json.dumps(geometry), "demo": self.is_sample}).first()
-        return (row[0], float(row[1] or 0)) if row else None
+        ), {"g": json.dumps(geometry), "demo": self.is_sample}).mappings().all()
+        out = []
+        for r in rows:
+            inter = float(r["inter"] or 0)
+            out.append({
+                "asset_id": r["asset_id"],
+                "iou": inter / float(r["union_area"]) if r["union_area"] else 0.0,
+                "inside": inter / float(r["rec_area"]) if r["rec_area"] else 0.0,
+                "holds": inter / float(r["cur_area"]) if r["cur_area"] else 0.0,
+            })
+        return sorted(out, key=lambda o: (-o["iou"], o["asset_id"]))
+
+    def _conn_cfg(self) -> dict:
+        return (self.cfg.get("connectors") or {}).get(self.c.name) or {}
 
     def match(self, rec: AssetRecord) -> tuple[Asset | None, str | None, str | None]:
         """(asset, how it matched, conflict reason). A new link is needed unless matched by own ID."""
@@ -200,16 +220,45 @@ class _Run:
             asset = self._linked(other, other_id)
             if asset is not None:
                 return asset, "crosswalk", None
-        if rec.boundary is not None:
-            best = self._best_overlap(bsvc.to_multipolygon(rec.boundary.geometry).__geo_interface__)
-            if best is not None:
-                asset_id, iou = best
-                if iou >= float(self.cfg["spatial_match_iou"]):
-                    return self.db.get(Asset, asset_id), "spatial", None
-                if iou >= float(self.cfg["spatial_conflict_iou"]):
-                    other = self.db.get(Asset, asset_id)
-                    return None, None, f"overlaps {other.asset_key} only partly (overlap {iou:.2f}); the boundary desk must decide"
+        if rec.boundary is None:
+            return None, None, None
+        overlaps = self._overlaps(bsvc.to_multipolygon(rec.boundary.geometry).__geo_interface__)
+        if not overlaps:
+            return None, None, None
+        match_iou, conflict = float(self.cfg["spatial_match_iou"]), float(self.cfg["spatial_conflict_iou"])
+        best = overlaps[0]
+        if best["iou"] >= match_iou:
+            return self.db.get(Asset, best["asset_id"]), "spatial", None
+        contained = self._conn_cfg().get("match_contained_share")
+        if contained is not None:
+            # D-088: an outline that lies mostly inside one asset's, or holds most of it, is the same
+            # place, as long as no other asset shares it.
+            share = lambda o: max(o["inside"], o["holds"])  # noqa: E731
+            fits = [o for o in overlaps if share(o) >= float(contained)]
+            touched = [o for o in overlaps if share(o) >= conflict]
+            if len(fits) == 1 and len(touched) == 1:
+                return self.db.get(Asset, fits[0]["asset_id"]), "spatial_contained", None
+            if touched:
+                keys = ", ".join(self.db.get(Asset, o["asset_id"]).asset_key for o in touched[:4])
+                return None, None, f"overlaps {keys} in part; the boundary desk must decide"
+            return None, None, None
+        if best["iou"] >= conflict:
+            other = self.db.get(Asset, best["asset_id"])
+            return None, None, f"overlaps {other.asset_key} only partly (overlap {best['iou']:.2f}); the boundary desk must decide"
         return None, None, None
+
+    def _preference(self, connector: str | None) -> int:
+        """How the owner ranks a source's outline against another of the same status (D-088): higher
+        wins. A source not listed, and an outline loaded outside a source run, rank lowest."""
+        order = list(self.cfg.get("outline_precedence") or [])
+        return len(order) - order.index(connector) if connector in order else 0
+
+    def _watch_new(self, geometry: dict) -> bool:
+        """Is a new asset watched from the start? Everywhere, unless the source names a watch area (D-088)."""
+        bbox = self._conn_cfg().get("watch_within")
+        if not bbox or self.is_sample:
+            return True
+        return bool(box(*bbox).contains(bsvc.to_multipolygon(geometry).representative_point()))
 
     # 4. Reconciliation -------------------------------------------------------------------
 
@@ -249,7 +298,9 @@ class _Run:
     def _add_link(self, asset: Asset, rec: AssetRecord, snap: SourceSnapshot, matched_by: str) -> None:
         self.db.add(AssetSourceLink(asset_id=asset.id, connector=self.c.name,
                                     external_id=_link_id(rec.external_id, self.is_sample),
-                                    snapshot_id=snap.id, matched_by=matched_by))
+                                    snapshot_id=snap.id,
+                                    # The table keeps the three ways; lying inside is a kind of overlap (D-088).
+                                    matched_by="spatial" if matched_by.startswith("spatial") else matched_by))
         self.db.flush()
         self.count("links_added")
 
@@ -333,13 +384,20 @@ class _Run:
                 cohort=rules.cohort_for_status(b.status).value, district=rec.district, mandal=rec.mandal,
                 village=rec.village, survey_numbers=sorted(set(rec.survey_numbers), key=_natural),
                 area_acres=rec.area_acres, custodian_agency=rec.custodian_agency, has_cctv=rec.has_cctv,
-                baseline_date=rules.policy_cutoff_date(), is_demo=self.is_sample,
+                baseline_date=rules.policy_cutoff_date(self.db), is_demo=self.is_sample,
                 notes=f"Created from {self.c.agency} ({self.transport}" + (", fictional sample)" if self.is_sample else ")"),
+                monitored=self._watch_new(b.geometry),
             )
             self.db.add(asset)
             self.db.flush()
             self._add_link(asset, rec, snap, "created")
             rows = self._add_version(asset, rec, b.source_date)
+            if asset.area_acres is None:
+                asset.area_acres = round(float(self.db.scalar(
+                    text("SELECT ST_Area(ST_Transform(geom, 32644)) FROM boundaries WHERE id = :i"), {"i": rows[0].id}) or 0) / ACRE_SQ_M, 2)
+            self.outlined_by[asset.id] = ref
+            if not asset.monitored:
+                self.count("created_not_watched")
             chain.record(self.db, actor_id=self.actor_id, action="asset.created_from_source", entity="asset",
                          entity_id=asset.id, details={"connector": self.c.name, "external_id": rec.external_id,
                                                       "snapshot_id": snap.id, "boundary_version": rows[0].version},
@@ -347,12 +405,19 @@ class _Run:
             self.touched_assets.add(asset.id)
             self.count("assets_created")
             self.item("created", ref, asset_id=asset.id, asset_key=asset.asset_key, cohort_after=asset.cohort,
-                      status=b.status)
+                      status=b.status, watched=asset.monitored)
             return
 
         if asset.is_demo != self.is_sample:
             self.count("conflicts")
             self.item("conflict", ref, asset_key=asset.asset_key, reason="sample and real records never mix")
+            return
+        current = self._current_primary(asset.id)
+        if (asset.id in self.outlined_by and matched_by != "linked" and current is not None
+                and self._preference(self.c.name) >= self._preference(current["connector"])):
+            self.count("conflicts")
+            self.item("conflict", ref, asset_key=asset.asset_key,
+                      reason=f"{self.outlined_by[asset.id]} in the same file already gave this place its outline; the boundary desk must decide")
             return
         if matched_by != "linked":
             self._add_link(asset, rec, snap, matched_by)
@@ -362,11 +427,11 @@ class _Run:
                          entity_id=asset.id, details={"connector": self.c.name, "fields": filled}, at=self.now)
             self.touched_assets.add(asset.id)
 
-        current = self._current_primary(asset.id)
         common = {"asset_id": asset.id, "asset_key": asset.asset_key, "matched_by": matched_by,
                   "filled": filled or None}
         if current is None:
             self._add_version(asset, rec, b.source_date)
+            self.outlined_by[asset.id] = ref
             self.touched_assets.add(asset.id)
             self.count("boundary_versions")
             self.item("new_version", ref, status=b.status, cohort_after=asset.cohort, **common)
@@ -387,18 +452,30 @@ class _Run:
             self.item("skipped_weaker", ref, metrics=metrics,
                       reason=f"kept the current {current['status']} boundary; this source gives {b.status}", **common)
             return
+        preferred = False
         if rank_in == rank_cur and current["connector"] != self.c.name:
-            self.count("conflicts")
-            self.item("conflict", ref, metrics=metrics,
-                      reason=f"another source gives a different {current['status']} outline; the current one is kept "
-                             "until the boundary desk decides", **common)
-            return
+            pref_in, pref_cur = self._preference(self.c.name), self._preference(current["connector"])
+            if pref_in < pref_cur:
+                self.count("kept_preferred")
+                self.item("kept_preferred", ref, metrics=metrics,
+                          reason=f"kept the current {current['status']} outline from {current['connector']}, the preferred source (D-088)",
+                          **common)
+                return
+            if pref_in == pref_cur:
+                self.count("conflicts")
+                self.item("conflict", ref, metrics=metrics,
+                          reason=f"another source gives a different {current['status']} outline; the current one is kept "
+                                 "until the boundary desk decides", **common)
+                return
+            preferred = True
         cohort_before = asset.cohort
         self._add_version(asset, rec, max(b.source_date, current["valid_from"]))
+        self.outlined_by[asset.id] = ref
         self.touched_assets.add(asset.id)
         self.count("boundary_versions")
         self.item("new_version", ref, status=b.status, status_before=current["status"], cohort_before=cohort_before,
-                  cohort_after=asset.cohort, metrics=metrics, **common)
+                  cohort_after=asset.cohort, metrics=metrics, replaced=current["connector"] or "registry" if preferred else None,
+                  **common)
 
     def parcels(self, parsed_parcels: list) -> None:
         if not parsed_parcels:
@@ -518,6 +595,9 @@ def run(
 
     r = _Run(db, connector, t.kind, actor_id, started)
     savepoint = db.begin_nested() if dry_run else None
+    # The run's audit entries are written together at its end, so it holds the chain's lock for seconds,
+    # not for the minutes a large file takes; the desk keeps working meanwhile (D-088).
+    chain.defer(db)
     try:
         for name, payload in clean.items():
             r.snapshots[name] = r.snapshot(payload, *received[name], dry_run=dry_run)
@@ -571,10 +651,13 @@ def run(
                          details={"connector": connector.name, "transport": t.kind, "counts": report["counts"]},
                          at=started)
             report["run_id"] = row.id
+            chain.write_deferred(db)
     except Exception:
+        chain.drop_deferred(db)
         if savepoint is not None and savepoint.is_active:
             savepoint.rollback()
         raise
+    chain.drop_deferred(db)  # a dry run writes nothing
     if savepoint is not None:
         savepoint.rollback()
     else:

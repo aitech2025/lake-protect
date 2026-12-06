@@ -5,7 +5,14 @@
 # Change any value only with a new version string, and tag it in git before a scored run
 # (section 8.6). Thresholds start from section 8.4 and change only on evidence from the tuning
 # lakes, which are never among the scored backtest cases (reports/m2-tuning/README.md).
-rule_version: detect-v2
+# detect-v3 (DECISIONS.md D-090, owner's request) compares each place with its December 2015 look,
+# dates a change with one November-December look a year, and fixes the indices over dark water
+# (indices.py). Its new margins below are starting values from the physics of the classes and the
+# incidents of the first screen of 5 Dec 2026; they are not tuned against field truth, and the scored
+# backtest (M3) has not been run on them.
+rule_version: detect-v3
+# since_reference: detect-v3 (since.py). series: detect-v2's look-by-look walk (change.py).
+method: since_reference
 
 sentinel2:
   stac_url: https://earth-search.aws.element84.com/v1
@@ -18,6 +25,52 @@ sentinel2:
   min_clear_fraction: 0.75
   bands: [blue, green, red, nir, swir16]
   licence_notice: "Contains modified Copernicus Sentinel data {year}"
+
+# detect-v3: the source image. The clear looks of these dates, combined per pixel, are what each
+# place is compared with. Earth Search holds nothing here before 2017, so the earlier years come from
+# Microsoft's Planetary Computer (the same Sentinel-2 L2A, processed with Sen2Cor). The admin may move
+# the dates on the Settings page; the run's rules_sha256 then covers them.
+reference:
+  stac_url: https://planetarycomputer.microsoft.com/api/stac/v1
+  collection: sentinel-2-l2a
+  start: 2015-11-01
+  end: 2015-12-31
+  # A lake with no clear look in those months (Sentinel-2 recorded only part of the area in 2015) takes
+  # its earliest clear looks of these months instead, the same dry season (flag reference_2016).
+  fallback_start: 2016-01-01
+  fallback_end: 2016-03-31
+  # One look a year in these months (November to December), the season of the reference.
+  year_months: [11, 12]
+  max_looks: 3
+  min_clear_fraction: 0.5
+  max_scene_cloud_pct: 60
+  band_assets: {blue: B02, green: B03, red: B04, nir: B08, swir16: B11, scl: SCL}
+
+years:
+  max_looks: 3
+  min_clear_fraction: 0.5
+
+# detect-v3: the state now, from the weekly source above.
+current:
+  window_days: 60
+  max_looks: 6
+  min_clear_fraction: 0.6
+
+# detect-v3: 2015 images can sit a pixel or two off the current ones. Each look is shifted by whole
+# pixels onto the current looks when that raises the NIR correlation by at least min_gain.
+registration:
+  max_shift_px: 2
+  min_gain: 0.02
+
+# detect-v3: how far the indices must move between the 2015 composite and now, so that a class that
+# flips on a hair across a threshold is not a change (the Yerra Kunta case of 5 Dec 2026).
+magnitude:
+  soil_fill_mndwi_drop: 0.25
+  clearing_ndvi_drop: 0.20
+  levelling_bsi_rise: 0.05
+  building_ndvi_drop_from_veg: 0.20
+  building_bsi_drop_from_bare: 0.04
+  building_ndbi_rise: 0.05
 
 grid:
   crs: EPSG:32644          # section 8.3: UTM 44N, 10 m
@@ -42,6 +95,13 @@ classes:
   # weak class: candidates that rely on it carry the flag `built_without_radar`.
   built_ndbi_gt: 0.0
   built_ndvi_lt: 0.25
+  # detect-v3 (D-090). Reflectance is floored here before any ratio (an offset of -0.1 makes dark water
+  # negative). Dark in both NIR and SWIR is water. Bare soil and built-up are bright in SWIR: below
+  # land_min_swir16 a pixel is neither (it is water, shadow or wet).
+  reflectance_floor: 0.005
+  water_dark_nir_lt: 0.06
+  water_dark_swir16_lt: 0.06
+  land_min_swir16: 0.10
 
 # Section 8.4 transitions. Water loss alone never alerts (invariant 8).
 transitions:
@@ -89,6 +149,9 @@ controls:
   drought_worse_by_pp: 10
   # Soil fill must start at the shore: this share of the ring around it was land before.
   soil_fill_shore_land_fraction: 0.2
+  # detect-v3: a change mask is opened with a square of this many pixels, so one-pixel slivers along a
+  # shore (misregistration, mixed pixels) are not change. 0 or 1: off.
+  open_px: 2
 
 # Section 8.4: built needs radar, VV at least 3 dB above baseline (radar.py, D-049).
 radar:

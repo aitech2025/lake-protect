@@ -48,3 +48,19 @@ connectors:
       agreement_ref: null
       token_env: LP_SRC_HYDRAA_TOKEN
       paths: {ftl_layer: /ftl_layer.geojson, recovered: /recovered_parcels.geojson}
+  # Files the owner supplied (D-088). Read from the drop folder like any other; there is no API.
+  # match_contained_share: an outline that lies at least this share inside one asset's outline, or
+  # covers at least this share of it, is the same place (when it touches no other asset).
+  # watch_within: [west, south, east, north]; a new asset is watched only inside it (the ORR area of
+  # data/case_lake_search.yml). The rest are listed in the register for the admin to start watching.
+  irrigation_inventory:
+    match_contained_share: 0.8
+    watch_within: [78.22, 17.20, 78.72, 17.62]
+  hydraa_orr:
+    match_contained_share: 0.8
+    watch_within: [78.22, 17.20, 78.72, 17.62]
+
+# D-088: when two sources give outlines of the same status, whose is current. First wins. A source not
+# listed, and the OpenStreetMap outlines loaded before source runs, come last; two unlisted sources still
+# go to the boundary desk as a conflict. Every earlier outline stays as a past version.
+outline_precedence: [hydraa_orr, irrigation_inventory]

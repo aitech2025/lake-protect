@@ -60,20 +60,32 @@ def _measure(db: Session, geometry: dict) -> float:
     ))
 
 
+def listed_sql(alias: str) -> str:
+    """A location shown in lists, maps, counts and the Overview (D-088): watched now, watched before,
+    or with a change on record. A tank loaded from a register and never watched is not: it waits in
+    the register (GET /assets/register) until the admin starts watching it."""
+    return (f"({alias}.monitored OR EXISTS (SELECT 1 FROM monitoring_changes lmc WHERE lmc.asset_id = {alias}.id)"
+            f" OR EXISTS (SELECT 1 FROM candidates lca WHERE lca.asset_id = {alias}.id))")
+
+
 def _same_place(db: Session, geometry: dict, exclude: int | None) -> dict | None:
+    """The real location whose outline overlaps this one most: a watched one, or a tank in the register
+    (D-088). The spatial index finds the outlines first."""
     row = db.execute(text(
         """
-        WITH g AS (SELECT ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326), 32644) AS m)
-        SELECT a.id, a.name,
-               ST_Area(ST_Intersection(ST_Transform(b.geom, 32644), g.m))
-                 / NULLIF(ST_Area(ST_Union(ST_Transform(b.geom, 32644), g.m)), 0) AS iou
-        FROM assets a
+        WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(:g), 4326) AS d),
+             near AS (SELECT DISTINCT b.asset_id FROM boundaries b, g
+                      WHERE b.kind IN ('ftl', 'parcel') AND ST_Intersects(b.geom, g.d))
+        SELECT a.id, a.name, a.monitored,
+               ST_Area(ST_Intersection(ST_Transform(b.geom, 32644), ST_Transform(g.d, 32644)))
+                 / NULLIF(ST_Area(ST_Union(ST_Transform(b.geom, 32644), ST_Transform(g.d, 32644))), 0) AS iou
+        FROM near n JOIN assets a ON a.id = n.asset_id
         JOIN LATERAL (SELECT bv.geom FROM boundaries bv
                       WHERE bv.asset_id = a.id AND bv.kind IN ('ftl', 'parcel')
                       ORDER BY bv.version DESC LIMIT 1) b ON true
         CROSS JOIN g
-        WHERE a.monitored AND a.id <> coalesce(CAST(:x AS bigint), 0)
-          AND ST_Intersects(b.geom, ST_Transform(g.m, 4326))
+        WHERE NOT a.is_demo AND a.type::text <> 'reported_place' AND a.id <> coalesce(CAST(:x AS bigint), 0)
+          AND (a.monitored OR NOT """ + listed_sql("a") + """ ) AND ST_Intersects(b.geom, g.d)
         ORDER BY iou DESC NULLS LAST LIMIT 1
         """
     ), {"g": json.dumps(geometry), "x": exclude}).mappings().first()
@@ -98,6 +110,9 @@ def check_outline(db: Session, geometry: dict, *, exclude: int | None = None) ->
         raise LocationError(f"The outline covers {area / 1e6:,.1f} sq km. Split it into locations of {lim['max_area_sq_km']} sq km or less")
     near = _same_place(db, geometry, exclude)
     if near and near["iou"] >= lim["same_place_iou"]:
+        if not near["monitored"]:
+            raise SamePlace(f"This is the same place as {near['name']}, a tank in the register that is not watched yet. "
+                            "Open it and start watching it instead", near["id"])
         raise SamePlace(f"This is the same place as {near['name']}, which is already watched. Add a boundary version to it instead", near["id"])
     return {"area_sq_m": round(area, 1), "area_acres": round(area / ACRE_SQ_M, 3), "nearest": near}
 
@@ -157,7 +172,7 @@ def add_location(
         raise LocationError("An outline drawn on the screen is for watching only: its status must be 'derived'")
     if rules.is_confirmed_status(status) and not (notification_ref or "").strip():
         raise LocationError("A confirmed boundary needs the reference of the notification, order or survey that fixes it")
-    baseline = baseline_date or rules.policy_cutoff_date()
+    baseline = baseline_date or rules.policy_cutoff_date(db)
     if baseline > at.date():
         raise LocationError("The baseline date cannot be in the future")
     if source_date and source_date > at.date():

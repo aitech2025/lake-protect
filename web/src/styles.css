@@ -636,7 +636,8 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .change-summary { margin: 16px 0; font-size: var(--fs-xl); font-weight: 400; line-height: 1.45; color: var(--text); max-width: 64ch; }
 .observation-summary { margin-top: 0; }
 .detail { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; grid-template-areas: "evidence decision" "evidence side"; gap: 20px 28px; align-items: start; margin-top: 24px; }
-.detail-decision { grid-area: decision; position: sticky; top: 16px; z-index: 2; box-shadow: var(--shadow-md); border-color: var(--line-strong); }
+/* Not sticky: the panel is taller than the screen, and pinned it covered "What the system checked" below it. */
+.detail-decision { grid-area: decision; box-shadow: var(--shadow-md); border-color: var(--line-strong); }
 .detail-evidence { grid-area: evidence; min-width: 0; }
 .detail-evidence > :first-child { margin-top: 0; }
 .detail-side { grid-area: side; min-width: 0; display: grid; gap: 16px; }
@@ -838,6 +839,11 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .officer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .officer-list li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .officer-list li:last-child { border-bottom: 0; }
+/* The incident's "Sharper image" tab: source, reason and request in one row, the requests below. */
+.sharper-panel { display: grid; gap: 12px; margin-top: 16px; }
+.sharper-panel > * { margin: 0; }
+.sharper-form { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 10px 14px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+@media (max-width: 760px) { .sharper-form { grid-template-columns: minmax(0, 1fr); } .sharper-form .btn { justify-self: start; } }
 .officer-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 10px 0; }
 .officer-row textarea { flex: 1 1 18rem; }
 .officer-doc { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 10px; align-items: end; margin-top: 8px; }
@@ -867,6 +873,12 @@ tr.superseded td { color: var(--text-3); text-decoration: line-through; text-dec
 .kind-card.planned p { margin-top: 6px; color: var(--text-2); }
 .asset-registry-filters, .incident-area-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .asset-registry-filters .field, .incident-area-filters .field { flex: 1 1 180px; max-width: 260px; }
+/* The tank register (D-088): searched on the server, opened like any location. */
+.tank-register { margin-top: 4px; }
+.tank-register-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.tank-register-filters .field { flex: 1 1 220px; max-width: 320px; }
+.tank-register .register-list { margin-top: 8px; }
+.tank-register .register-list .meta { flex-wrap: wrap; }
 .asset-tabs, .incident-tabs { margin-bottom: 16px; }
 .asset-map { min-height: 520px; }
 .add-location { margin-bottom: 20px; }
@@ -1093,7 +1105,6 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 }
 @media (max-width: 1100px) {
   .detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "decision" "evidence" "side"; }
-  .detail-decision { position: static; }
   .queue { grid-template-columns: minmax(0, 1fr); height: auto; }
   .queue .mapbox { order: 0; height: min(48vh, 420px); }
   .queue .list { order: 1; max-height: 70vh; }
@@ -1162,7 +1173,7 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
   .change-summary { font-size: var(--fs-lg); }
   .page-head { margin-bottom: 20px; }
   .toolbar-row .field { max-width: none; }
-  .asset-registry-filters .field, .incident-area-filters .field { max-width: none; }
+  .asset-registry-filters .field, .incident-area-filters .field, .tank-register-filters .field { max-width: none; }
   .note-card { padding: 14px 16px 14px 22px; }
   .deliveries { margin-left: 0; }
   .drawer-head, .drawer-body { padding-inline: 16px; }
@@ -1250,10 +1261,10 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 .fieldwork-assignment svg { width: 18px; height: 18px; margin-top: 2px; color: var(--info-dot); flex: none; }
 .fieldwork-assignment span { display: grid; }
 .field-reports { list-style: none; margin: 0; padding: 0 0 0 16px; display: grid; gap: 16px; border-left: 1px solid var(--line-strong); }
-.field-reports li { position: relative; display: grid; gap: 6px; }
-.field-reports li::before { content: ""; position: absolute; left: -21px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--text-3); }
-.field-reports li.latest::before { border-color: var(--info-dot); background: var(--info-dot); }
-.field-reports li:not(.latest) { opacity: 0.8; }
+.field-reports > li { position: relative; display: grid; gap: 6px; }
+.field-reports > li::before { content: ""; position: absolute; left: -21px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--text-3); }
+.field-reports > li.latest::before { border-color: var(--info-dot); background: var(--info-dot); }
+.field-reports > li:not(.latest) { opacity: 0.8; }
 .field-report-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .field-findings { white-space: pre-wrap; }
 @media (max-width: 520px) { .gps-row { grid-template-columns: 1fr 1fr; } .gps-row .btn { grid-column: 1 / -1; } }
@@ -1324,3 +1335,130 @@ html[lang="te"] .login-aside-copy h1 { line-height: 1.35; letter-spacing: 0; fon
 @media (max-width: 640px) { .series-form { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .series-waiting::before { animation: none; } }
 .bhoonidhi { display: grid; gap: 8px; margin-bottom: 16px; }
+
+/* The temporal analysis of an image series (D-087): land cover inside the incident's outline, look by look.
+   Land-cover hues are the validated categorical steps, in the chart's stack order (water, vegetation,
+   built-up, bare), checked for colour-blind separation on --surface-2 in light and dark; "other" is the
+   neutral remainder. Identity never rests on colour alone: legend, hover readout and a table view. */
+.temporal { --cover-water: #257de0; --cover-vegetation: #008a17; --cover-built: #6a4ce2; --cover-bare: #f47230; --cover-other: #a3aaa6;
+  --ta-grid: var(--line); --ta-ink: var(--text-3); display: grid; gap: 10px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .temporal { --cover-water: #338ced; --cover-vegetation: #0aac23; --cover-built: #9887ef; --cover-bare: #e76624; --cover-other: #6b7470; }
+}
+:root[data-theme="dark"] .temporal { --cover-water: #338ced; --cover-vegetation: #0aac23; --cover-built: #9887ef; --cover-bare: #e76624; --cover-other: #6b7470; }
+.cover-fill-water { fill: var(--cover-water); background: var(--cover-water); }
+.cover-fill-vegetation { fill: var(--cover-vegetation); background: var(--cover-vegetation); }
+.cover-fill-built { fill: var(--cover-built); background: var(--cover-built); }
+.cover-fill-bare { fill: var(--cover-bare); background: var(--cover-bare); }
+.cover-fill-other { fill: var(--cover-other); background: var(--cover-other); }
+.ta-summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
+.ta-summary b { color: var(--text); font-weight: 600; }
+.ta-chart { position: relative; display: grid; gap: 6px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.ta-chart:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ta-chart-title { margin: 4px 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.ta-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); color: var(--text-2); }
+.ta-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ta-legend i, .ta-tip-row i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.ta-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ta-grid line { stroke: var(--ta-grid); stroke-width: 1; }
+.ta-grid text, .ta-axis text { fill: var(--ta-ink); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ta-seg { transition: opacity var(--t-fast) var(--ease); }
+.ta-dim .ta-seg { opacity: 0.35; }
+.ta-mark line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.ta-mark text { fill: var(--text-2); font-size: 11px; }
+.ta-hit { fill: transparent; pointer-events: all; cursor: crosshair; }
+.ta-cross { stroke: var(--text-2); stroke-width: 1; pointer-events: none; }
+/* One per row: the charts share the cover chart's scale, so their text stays the same size. */
+.ta-multiples { display: grid; gap: 8px; }
+.ta-multiple { margin: 0; display: grid; gap: 2px; }
+.ta-multiple figcaption { font-size: var(--fs-xs); color: var(--text-2); }
+/* Inside the outline is the subject (ink, solid); the ground around is context (muted, dashed). */
+.ta-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ta-line.inside { stroke: var(--text); }
+.ta-line.around { stroke: var(--text-3); stroke-dasharray: 5 4; }
+.ta-dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.ta-dot.inside { fill: var(--text); }
+.ta-dot.around { fill: var(--text-3); }
+.ta-legend i.ta-key { width: 18px; height: 0; border-radius: 0; border-top: 2px solid var(--text); }
+.ta-legend i.ta-key.around { border-top: 2px dashed var(--text-3); }
+/* --tx is the look's place along the plot (0 to 1); the chart's 12px padding is added back. */
+.ta-tip { position: absolute; top: 92px; left: calc(12px + (100% - 24px) * var(--tx, 0.5)); transform: translateX(14px); z-index: 5; display: grid; gap: 3px; min-width: 170px;
+  padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-md); font-size: var(--fs-xs); color: var(--text-2); pointer-events: none; }
+.ta-tip[data-side="left"] { transform: translateX(calc(-100% - 14px)); }
+.ta-tip > b { color: var(--text); font-size: var(--fs-sm); }
+.ta-tip-row { display: flex; align-items: center; gap: 6px; }
+.ta-tip-row b { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+.ta-table summary { cursor: pointer; color: var(--accent); }
+.ta-table .table-scroll { margin-top: 6px; }
+.ta-table td:first-child { white-space: nowrap; }
+table.grid.compact th { padding: 6px 10px; }
+table.grid.compact td { padding: 6px 10px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.series-outline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .ta-seg { transition: none; } }
+
+/* The check of a field report (D-087): for the officials who act on it, never the field officer. Points that
+   lower it read as a concern (open ink), not as good news as on the risk score. */
+.field-check { display: grid; gap: 6px; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--line); border-top: 3px solid var(--line-strong);
+  border-radius: var(--r-md); background: var(--surface-2); }
+.field-check.check-high { border-top-color: var(--ok-dot); }
+.field-check.check-medium { border-top-color: var(--review-dot); }
+.field-check.check-low { border-top-color: var(--open-dot); }
+.field-check-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.field-check-title svg { width: 15px; height: 15px; color: var(--text-3); }
+.field-check .risk-score { font-size: 1.6rem; }
+.check-meter { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.check-meter span { display: block; height: 100%; border-radius: 3px; background: var(--text-3); }
+.check-high .check-meter span { background: var(--ok-dot); }
+.check-medium .check-meter span { background: var(--review-dot); }
+.check-low .check-meter span { background: var(--open-dot); }
+.field-check-use { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.field-check-attention p { margin: 0; }
+.field-check-attention ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.field-check-attention li { display: flex; align-items: flex-start; gap: 6px; color: var(--text); }
+.field-check-attention svg { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--review-ink); }
+.field-check-why summary { cursor: pointer; color: var(--accent); }
+.field-check .risk-factors b.minus { color: var(--open-ink); }
+.field-check .risk-factors b.plus { color: var(--text); }
+
+/* Field visit analysis (D-091) */
+.fa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.fa-tile { display: grid; gap: 4px; align-content: start; padding: 14px 16px; text-align: left; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); color: var(--text-2); font: inherit; font-size: var(--fs-sm); }
+.fa-tile b { font: 500 var(--fs-xl)/1.1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.fa-tile small { color: var(--text-3); font-size: var(--fs-xs); }
+.fa-tile span { display: inline-flex; align-items: center; gap: 6px; }
+.fa-tile svg { width: 14px; height: 14px; color: var(--review-ink); }
+.fa-tile.link { cursor: pointer; }
+.fa-tile.link:hover { border-color: var(--text-3); }
+.fa-tile.link.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.fa-reasons ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }
+.fa-reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fa-reasons li b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.field-analysis .toolbar { margin-top: 16px; }
+.fa-check summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fa-check .risk-factors { min-width: 280px; margin-top: 8px; }
+.fa-check .risk-factors b.minus { color: var(--open-ink); }
+.risk-score-sm { font: 500 var(--fs-lg)/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.fa-attention { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 220px; }
+.fa-attention li { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sm); }
+.fa-attention svg { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--review-ink); }
+
+/* Settings (D-091) */
+.settings-body { margin-top: 16px; }
+.settings-page .panel h2 { display: flex; align-items: center; gap: 8px; }
+.settings-page .panel h2 svg { width: 18px; height: 18px; color: var(--accent); }
+.settings-page .panel h3 { margin-top: 24px; }
+.settings-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; padding: 12px 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }
+.settings-now dt { color: var(--text-3); font-size: var(--fs-xs); }
+.settings-now dd { margin: 2px 0 0; color: var(--text); }
+.settings-form { display: grid; gap: 16px; margin-top: 8px; }
+.settings-form fieldset { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0; padding: 12px 16px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
+.settings-form fieldset legend { padding: 0 6px; color: var(--text); font-weight: 600; font-size: var(--fs-sm); }
+.settings-form fieldset .field { flex: 0 1 200px; }
+.settings-form fieldset .field-help { flex: 1 1 100%; margin: 0; }
+.settings-form .field.wide { max-width: 860px; }
+.settings-form .field small { font-weight: 400; color: var(--text-3); }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+textarea.code-area, label.field textarea.code-area { min-height: 420px; font: 13px/1.5 var(--font-mono); tab-size: 2; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.settings-history { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.settings-history li { padding: 8px 12px; border-left: 3px solid var(--line-strong); background: var(--surface-2); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: var(--fs-sm); }
+.settings-pulls .chips { margin: 0; }

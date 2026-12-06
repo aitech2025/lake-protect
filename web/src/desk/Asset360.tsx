@@ -9,6 +9,7 @@ import { MapView } from "../components/MapView";
 import { PageState, TableRegion } from "../components/PageState";
 import { Documents, Inspections, WeeklyRecord } from "./AssetRecord";
 import { Segmented } from "../components/Segmented";
+import { WatchControl } from "./Assets";
 
 type Tab = "overview" | "imagery" | "incidents" | "inspections" | "documents" | "audit";
 const TABS: Tab[] = ["overview", "imagery", "incidents", "inspections", "documents", "audit"];
@@ -65,6 +66,8 @@ export function Asset360() {
         <section className="panel"><h2 className="title-s">{t("asset360.boundary")}</h2><div className="mapbox" style={{ height: 390 }}><MapView boundaries={outline} testId="asset360-map" /></div><p className="small muted">{t("assets.boundary_source")}: {props.boundary_source ?? t("dashboard.not_recorded")}</p></section>
         <section className="panel"><h2 className="title-s">{t("asset360.identity")}</h2><dl className="facts"><dt>{t("asset360.district")}</dt><dd>{props.district ?? t("dashboard.not_recorded")}</dd><dt>{t("asset360.mandal")}</dt><dd>{props.mandal ?? t("dashboard.not_recorded")}</dd><dt>{t("asset360.village")}</dt><dd>{props.village ?? t("dashboard.not_recorded")}</dd><dt>{t("asset360.baseline")}</dt><dd>{fmtDate(props.baseline_date, i18n.language)}</dd><dt>{t("asset360.provenance")}</dt><dd>{props.boundary_source ?? t("dashboard.not_recorded")}</dd><dt>{t("asset360.boundary_status")}</dt><dd><BoundarySeal status={props.boundary_status} version={props.boundary_version} /></dd></dl>{!reported && <Link className="btn secondary" to={`/assets?asset=${assetId}`}>{t("asset360.manage")}</Link>}</section>
       </div>
+      {/* Watched or not; the admin starts, stops or resumes it here too, as for a tank in the register (D-088). */}
+      {!reported && !props.is_demo && <WatchControl assetId={assetId} p={props} onChanged={reload} />}
       <section className="section"><h2 className="title-s">{t("asset360.recent_incidents")}</h2>{!incidents?.items?.length ? <p className="muted">{t("queue.empty_real")}</p> : <ul className="asset360-incident-list">{incidents.items.slice(0, 5).map((a: any) => <li key={a.id}><Link to={`/alerts/${a.id}`}>{a.code} · {a.change_label}</Link><StatePill state={a.state} /><span className="small muted">{fmtDateTime(a.created_at, i18n.language)}</span></li>)}</ul>}</section>
     </>}
     {tab === "imagery" && <><WeeklyRecord assetId={assetId} /><LocationImageSeries assetId={assetId} /></>}

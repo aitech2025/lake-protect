@@ -135,6 +135,71 @@ def search_items(bbox_ll: tuple[float, float, float, float], start: dt.date, as_
     return items
 
 
+# --- Planetary Computer: the earlier years (DECISIONS.md D-090) -----------------------------------
+# Earth Search holds no Sentinel-2 over Hyderabad before 2017 (and little before 2019); Microsoft's
+# Planetary Computer holds the L2A archive from 2015. Its items carry no scale or offset, so the
+# offset is set from the processing baseline: -0.1 from baseline 04.00 (25 Jan 2022), none before.
+
+
+def _baseline_offset(baseline: str | None) -> float:
+    try:
+        return -0.1 if float(baseline or 0) >= 4.0 else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _pc_item_to_scene(item: dict, band_assets: dict) -> Scene | None:
+    props = item["properties"]
+    hrefs, scale_offset = {}, {}
+    offset = _baseline_offset(props.get("s2:processing_baseline"))
+    for band, key in band_assets.items():
+        asset = item["assets"].get(key)
+        if not asset:
+            return None
+        hrefs[band] = asset["href"]
+        scale_offset[band] = [1.0, 0.0] if band == "scl" else [1e-4, offset]
+    epsg = props.get("proj:epsg")
+    if epsg is None and str(props.get("proj:code", "")).startswith("EPSG:"):
+        epsg = int(str(props["proj:code"]).split(":")[1])
+    self_link = next((l["href"] for l in item.get("links", []) if l.get("rel") == "self"), "")
+    return Scene(
+        id=item["id"],
+        sensor="sentinel-2",
+        acquired_at=dt.datetime.fromisoformat(props["datetime"].replace("Z", "+00:00")).astimezone(dt.timezone.utc),
+        cloud_pct=props.get("eo:cloud_cover"),
+        epsg=epsg,
+        footprint=item["geometry"],
+        hrefs=hrefs,
+        scale_offset=scale_offset,
+        stac_href=self_link,
+        processing_baseline=props.get("s2:processing_baseline"),
+    )
+
+
+def archive_scenes(bbox_ll, start: dt.date, end: dt.date) -> list[Scene]:
+    """Scenes of the earlier years from the archive catalogue (`reference` in the rules). A product
+    reprocessed later appears twice: the newest processing of each date and tile is kept."""
+    cfg = rules()["reference"]
+    query_cfg = {"stac_url": cfg["stac_url"], "collection": cfg["collection"], "max_scene_cloud_pct": cfg["max_scene_cloud_pct"]}
+    end = min(end, settled_until(dt.date.today()))
+    if end < start:
+        return []
+    items = _cached(query_cfg, bbox_ll, start, end)
+    best: dict[tuple, tuple[str, dict]] = {}
+    for item in items:
+        parts = item["id"].split("_")  # S2A_MSIL2A_20151221T052352_R019_T44QKE_20210526T121334
+        key = (parts[2][:8], parts[4] if len(parts) > 4 else "")
+        processed = parts[5] if len(parts) > 5 else ""
+        if key not in best or processed > best[key][0]:
+            best[key] = (processed, item)
+    out = []
+    for _, item in best.values():
+        scene = _pc_item_to_scene(item, cfg["band_assets"])
+        if scene is not None and start <= scene.date <= end:
+            out.append(scene)
+    return sorted(out, key=lambda s: (s.acquired_at, s.id))
+
+
 def parse_items(items: list[dict]) -> list[Scene]:
     bands = rules()["sentinel2"]["bands"] + ["scl"]
     out = []

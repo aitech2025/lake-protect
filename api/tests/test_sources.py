@@ -276,8 +276,12 @@ def test_sources_api_roles_and_listing(db, client, isolated_storage):
     listing = client.get("/sources", headers=auth(team.senior))
     assert listing.status_code == 200
     by_name = {s["name"]: s for s in listing.json()["items"]}
-    assert set(by_name) == {"hmda_lpc", "irrigation", "bhu_bharati", "hydraa"}
-    assert all(s["sample_available"] and s["agreement_ref"] is None and not s["api_configured"] for s in by_name.values())
+    assert set(by_name) == {"hmda_lpc", "irrigation", "bhu_bharati", "hydraa", "irrigation_inventory", "hydraa_orr"}
+    templates = {"hmda_lpc", "irrigation", "bhu_bharati", "hydraa"}
+    assert all(by_name[n]["sample_available"] for n in templates)
+    # The owner's files (D-088) come only through the drop folder: no sample, no API.
+    assert not any(by_name[n]["sample_available"] for n in ("irrigation_inventory", "hydraa_orr"))
+    assert all(s["agreement_ref"] is None and not s["api_configured"] for s in by_name.values())
     assert [d["file_name"] for d in by_name["bhu_bharati"]["datasets"]] == ["village_parcels.geojson", "ror_extract.csv"]
     assert client.get("/sources").status_code == 401
 

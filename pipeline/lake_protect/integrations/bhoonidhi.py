@@ -412,18 +412,20 @@ def to_10m(a):
     return out
 
 
-def liss4_picture(product: Path, aoi, *, when: dt.datetime, scene_id: str, reference: tuple | None = None) -> tuple[bytes, str]:
+def liss4_picture(product: Path, aoi, *, when: dt.datetime, scene_id: str, reference: tuple | None = None,
+                  view=None, change_utm=None) -> tuple[bytes, str]:
     """A picture of the place from a downloaded LISS-IV product at 5 m, and what its colours are.
 
-    reference: (a Sentinel-2 scene, its bands on the place's 10 m view) to match natural colours to.
-    Without one, or when the colours cannot be matched well, the picture is false colour (bands 4, 3, 2)."""
+    reference: (a Sentinel-2 scene, its bands on the same 10 m view) to match natural colours to.
+    Without one, or when the colours cannot be matched well, the picture is false colour (bands 4, 3, 2).
+    view, change_utm (D-087): the 10 m view centred on the incident's outline, and the outline to draw."""
     import numpy as np
 
     from lake_protect.aoi import Grid
     from lake_protect.chips import render
     from lake_protect.series import stretch_fixed, view_grid
 
-    g = view_grid(aoi.grid)  # the same ground as the Sentinel-2 pictures, at 5 m
+    g = view or view_grid(aoi.grid)  # the same ground as the Sentinel-2 pictures, at 5 m
     fine = Grid(g.crs, g.x0, g.y0, g.width * 2, g.height * 2, g.res / 2)
     liss = _read_liss4(product, fine)
     valid = np.all(np.stack(list(liss.values())) > 0, axis=0)
@@ -448,6 +450,6 @@ def liss4_picture(product: Path, aoi, *, when: dt.datetime, scene_id: str, refer
         rgb = (x * 255).astype("uint8")
         label, bands = "False colour", "false colour (NIR, red, green)"
     png = render(rgb, win=(0, fine.height, 0, fine.width), grid=fine, primary_utm=aoi.primary_utm,
-                 buffer_outer_utm=aoi.buffer_outer_utm, change_utm=None, label=label, when=when, scene_id=scene_id,
+                 buffer_outer_utm=aoi.buffer_outer_utm, change_utm=change_utm, label=label, when=when, scene_id=scene_id,
                  source_line="Resourcesat LISS-IV, 5 m pixels", credit=f"ISRO/NRSC Bhoonidhi {when.year}")
     return png, bands

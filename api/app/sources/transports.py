@@ -21,7 +21,7 @@ from app.sources.base import AgreementRequired, Connector, NotConfigured, Payloa
 
 SAMPLES_DIR = Path(__file__).parent / "samples"
 
-CONTENT_TYPES = {"csv": "text/csv", "geojson": "application/geo+json"}
+CONTENT_TYPES = {"csv": "text/csv", "geojson": "application/geo+json", "kml": "application/vnd.google-earth.kml+xml"}
 _ACCEPTED_TYPES = ("text/csv", "application/geo+json", "application/json")
 
 

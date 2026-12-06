@@ -12,6 +12,13 @@ D-065):
 Outlines are from OpenStreetMap, so every real incident is flagged "boundary not confirmed". The
 fictional demo world was removed. The sign-in accounts are role accounts, not people.
 
+**Out of date since D-088 and D-089 (4 and 5 Dec 2026).** The lake register is the State's tank
+files: 1,550 tanks inside the ORR are watched and the rest of Telangana's tanks are in the tank
+register. The 99 OpenStreetMap lakes, their incidents and the citizen reports below were discarded,
+and `lp replay` no longer applies to the live desk. Rewrite this walkthrough from the live figures
+after the first weekly screen of the new register. The outlines are still not notifications, so
+incidents are still "boundary not confirmed".
+
 **No accuracy figure exists yet.** The blind backtest (Gate 1, section 8.6) has not been run.
 - Never call a real change an encroachment.
 - Never suggest the detection has been shown to work.

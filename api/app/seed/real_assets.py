@@ -33,7 +33,12 @@ REQUIRED_BOUNDARY_FIELDS = ("kind", "status", "source_name", "source_url", "sour
 
 def load(db: Session, path: Path) -> dict:
     collection = json.loads(path.read_text(encoding="utf-8"))
-    created = versioned = unchanged = rebased = placed = 0
+    created = versioned = unchanged = rebased = placed = kept = 0
+    # D-088: an outline from a source the owner ranked above OpenStreetMap (sources.yaml
+    # outline_precedence) stays current; this file does not put the OpenStreetMap one back.
+    from app.sources import engine as source_engine
+
+    preferred = set(source_engine.settings().get("outline_precedence") or [])
     for feature in collection["features"]:
         p = feature["properties"]
         b = p["boundary"]
@@ -93,6 +98,13 @@ def load(db: Session, path: Path) -> dict:
                     setattr(asset, k, v)
                 placed += 1
             current = bsvc.primary_of(bsvc.current_boundary_set(db, asset.id))
+            from_source = current is not None and db.scalar(
+                text("SELECT s.connector FROM boundaries b JOIN source_snapshots s ON s.id = b.source_snapshot_id WHERE b.id = :i"),
+                {"i": current["id"]},
+            )
+            if from_source in preferred:
+                kept += 1
+                continue
             same = current is not None and db.scalar(
                 text("SELECT ST_Equals(geom, ST_GeomFromGeoJSON(:g)) FROM boundaries WHERE id = :i"),
                 {"g": json.dumps(feature["geometry"]), "i": current["id"]},
@@ -120,6 +132,8 @@ def load(db: Session, path: Path) -> dict:
         out["baseline_changed"] = rebased
     if placed:
         out["area_changed"] = placed
+    if kept:
+        out["kept_source_outline"] = kept
     return out
 
 

@@ -126,9 +126,13 @@ def compute(db: Session, month: str, *, now: dt.datetime | None = None, user=Non
     watched = db.scalar(text(
         "SELECT count(DISTINCT a.id) FROM assets a JOIN boundaries b ON b.asset_id = a.id WHERE b.valid_from < :cut AND NOT a.is_demo"
         " AND " + _scope(user)[1] +
-        # Watched at the cut-off: the last start or stop before it (D-061); no row means watched.
+        # Watched at the cut-off: the last start or stop before it (D-061). With none, the state before the
+        # first change after it; with no change at all, as it is now: a tank in the register never
+        # watched is not counted (D-088).
         " AND coalesce((SELECT m.monitored FROM monitoring_changes m WHERE m.asset_id = a.id AND m.at < :cut"
-        " ORDER BY m.at DESC, m.id DESC LIMIT 1), true)"),
+        " ORDER BY m.at DESC, m.id DESC LIMIT 1),"
+        " (SELECT NOT m.monitored FROM monitoring_changes m WHERE m.asset_id = a.id AND m.at >= :cut"
+        " ORDER BY m.at, m.id LIMIT 1), a.monitored)"),
         {"cut": w.cutoff.date() + dt.timedelta(days=1)})
     by_state: dict[str, int] = {}
     for o in waiting:

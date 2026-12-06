@@ -69,15 +69,16 @@ _LIST_SQL = (
     WHERE {scope}
       AND (CAST(:asset_id AS bigint) IS NULL OR a.id = CAST(:asset_id AS bigint))
       -- The list holds the watched locations; one record also opens a place a citizen reported, the
-      -- WhatsApp simulator's included, for whoever may see it (D-077).
-      AND (CAST(:asset_id AS bigint) IS NOT NULL OR (NOT a.is_demo AND a.type::text <> 'reported_place'))
+      -- WhatsApp simulator's included, for whoever may see it (D-077), or a tank in the register (D-088).
+      AND (CAST(:asset_id AS bigint) IS NOT NULL OR (NOT a.is_demo AND a.type::text <> 'reported_place' AND {listed}))
     ORDER BY a.name
     """
 )
 
 
 def _list_sql(user: User):
-    return text(_LIST_SQL.replace("{scope}", access.asset_sql(user, "a")).replace("{alert_scope}", access.alert_sql(user, "al", "a")))
+    return text(_LIST_SQL.replace("{scope}", access.asset_sql(user, "a")).replace("{alert_scope}", access.alert_sql(user, "al", "a"))
+                .replace("{listed}", loc_svc.listed_sql("a")))
 
 
 def _feature(row: dict) -> dict:
@@ -95,6 +96,58 @@ def list_assets(user: User = Depends(current_user), db: Session = Depends(get_db
     chain.record(db, actor_id=user.id, action="view.assets", entity="asset", details={"count": len(rows)})
     db.commit()
     return {"type": "FeatureCollection", "features": [_feature(dict(r)) for r in rows]}
+
+
+@router.get("/assets/register")
+def asset_register(
+    q: str | None = Query(None, max_length=100),
+    district: str | None = Query(None, max_length=100),
+    mandal: str | None = Query(None, max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """The tanks loaded from a register and not watched yet (D-088), searched on the server: there are
+    tens of thousands. Each opens like any location, where the admin can start watching it."""
+    where = (f"NOT a.is_demo AND a.type::text <> 'reported_place' AND NOT {loc_svc.listed_sql('a')} "
+             f"AND {access.asset_sql(user, 'a')}")
+    params: dict = {"limit": limit, "offset": offset}
+    filtered = where
+    if q and q.strip():
+        filtered += (" AND (a.name ILIKE :q OR a.village ILIKE :q OR a.mandal ILIKE :q OR a.asset_key ILIKE :q"
+                     " OR EXISTS (SELECT 1 FROM asset_source_links l WHERE l.asset_id = a.id AND l.external_id = :qx))")
+        params |= {"q": f"%{q.strip()}%", "qx": q.strip()}
+    if district and district.strip():
+        filtered += " AND lower(btrim(a.district)) = lower(btrim(:district))"
+        params["district"] = district
+    if mandal and mandal.strip():
+        filtered += " AND lower(btrim(a.mandal)) = lower(btrim(:mandal))"
+        params["mandal"] = mandal
+    # A tank whose file ID is the search comes first.
+    exact = ("(NOT EXISTS (SELECT 1 FROM asset_source_links l WHERE l.asset_id = a.id AND l.external_id = :qx)),"
+             if "qx" in params else "")
+    total = db.scalar(text(f"SELECT count(*) FROM assets a WHERE {filtered}"), params)
+    rows = db.execute(text(f"""
+        SELECT a.id, a.asset_key, a.name, a.name_te, a.district, a.mandal, a.village, a.area_acres,
+               (SELECT string_agg(DISTINCT l.connector, ',' ORDER BY l.connector) FROM asset_source_links l
+                WHERE l.asset_id = a.id) AS sources
+        FROM assets a WHERE {filtered}
+        ORDER BY {exact} a.district NULLS LAST, a.mandal NULLS LAST, a.name, a.id LIMIT :limit OFFSET :offset
+    """), params).mappings().all()
+    districts = db.execute(text(f"""
+        SELECT coalesce(btrim(a.district), '') AS district, count(*) AS n FROM assets a WHERE {where}
+        GROUP BY 1 ORDER BY 1
+    """)).mappings().all()
+    chain.record(db, actor_id=user.id, action="view.asset_register", entity="asset",
+                 details={"q": (q or "").strip() or None, "district": district, "mandal": mandal, "count": len(rows), "total": total})
+    db.commit()
+    return {
+        "total": total, "limit": limit, "offset": offset,
+        "items": [{**dict(r), "area_acres": float(r["area_acres"]) if r["area_acres"] is not None else None,
+                   "sources": (r["sources"] or "").split(",") if r["sources"] else []} for r in rows],
+        "districts": [dict(d) for d in districts if d["district"]],
+    }
 
 
 @router.get("/assets/{asset_id}")
@@ -130,7 +183,7 @@ def list_boundaries(asset_id: int, user: User = Depends(current_user), db: Sessi
 def list_categories(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     """The kinds of land GeoGuard watches now, and those planned (app/categories.yaml)."""
     return {"items": categories.as_list(loc_svc.counts_by_type(db)), "limits": categories.limits(),
-            "policy_cutoff_date": rules.policy_cutoff_date().isoformat()}
+            "policy_cutoff_date": rules.policy_cutoff_date(db).isoformat()}
 
 
 class OutlineIn(BaseModel):

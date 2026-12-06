@@ -8,9 +8,13 @@ land planned. `CONTEXT.md` is the
 source of truth. `PROGRESS.md` shows what is built and what comes next. `DECISIONS.md` records every
 choice that departs from, or fills a gap in, `CONTEXT.md`.
 
-**Real data only** (DECISIONS.md D-065): 99 lakes up to the ORR, outlines from OpenStreetMap,
-screened from Sentinel-2 (and Sentinel-1 radar for built-up) by `lp screen`, plus the locations the
-admin adds and the places citizens report. Real incidents stop at the watch list, because no
+**Real data only** (DECISIONS.md D-065, D-088, D-089): the State's tank files are the only lake
+register. Every tank in the Irrigation and CAD inventory and HYDRAA's ORR tanks is listed; those
+inside the ORR are watched, screened from Sentinel-2 (and Sentinel-1 radar for built-up) by
+`lp screen`, and the rest wait in the tank register for the admin to start watching. HYDRAA's outline
+is current where it has one, else the inventory's. The 99 OpenStreetMap lakes, and everything
+recorded on them, were discarded on 5 Dec 2026 (D-089); they remain only as the browser tests'
+fixture. Plus the locations the admin adds and the places citizens report. Real incidents stop at the watch list, because no
 official boundary is loaded yet (DECISIONS.md D-048). The fictional demo world and its drawn map
 were removed at the owner's request; only the role accounts were kept.
 
@@ -21,9 +25,12 @@ The scored blind backtest (M3) has not been run, so no accuracy figure exists ye
 ```powershell
 Copy-Item .env.example .env      # then set LP_DB_PASSWORD, LP_JWT_SECRET and LP_PIPELINE_TOKEN
 docker compose up -d --build     # every service: db, api, notifier, web, screener, reviewer (D-080)
-docker compose exec -e LP_ALLOW_RESET=true api python -m app.seed.reset   # real lakes + the role accounts
-C:\lp-cache\venv\Scripts\lp replay reports\screen\2026-11-22                # the real incidents, no internet
+docker compose exec -e LP_ALLOW_RESET=true api python -m app.seed.reset   # the role accounts + the State's tank files (about 20 min)
 ```
+
+The reset loads the tank files from the drop folder (`docs/asset-engine.md` section 7); without them it
+says how to load them. It deletes every record and generated file, so back up first. The scheduled
+screener then runs the first weekly screen, since none is on record.
 
 | Service | Address |
 |---|---|
@@ -68,6 +75,17 @@ The admin adds, changes, turns on or off and deletes them, and every change is l
 and `lp review-reports` read the sources that are on at the start of each run. Detection
 thresholds stay in `pipeline/lake_protect/detect_rules.yaml`.
 
+**How changes are found (detect-v3, D-090).** Every watched place is compared with its reference
+image of November to December 2015 (early 2016 where 2015 had no clear look), and each change is dated
+with one look a year. A change already there by the cut-off (19 July 2024) is kept as a closed record.
+The incident shows the reference image beside the newest look, the change outlined and shaded.
+
+**Settings (admin, D-091).** The **Settings** page changes the reference dates and the cut-off, keeps
+new versions of the risk score and field report check rules, and runs a satellite pull now for one
+district, chosen places or every watched place. Every change needs a reason and is audited. The
+**Field visit analysis** page lists field reports with their checks for the district officer, the
+senior official and the admin.
+
 **Citizens.**
 - **How they report:**
   - on the public portal at `/report`, with no sign-in, in English or Telugu;
@@ -94,19 +112,32 @@ The Map page and the Overview show an online street map on a globe when there is
 back to local outlines and the Sentinel-2 tiles when there is not (D-068). To keep them fully local,
 build the web image with `$env:LP_BASEMAP_STYLE="offline"; docker compose build web`.
 
-**Ask GeoGuard** (`/ask`, D-071) answers questions about locations, incidents, documents and records
-with the Claude API. It is off until a key is set: add `LP_ANTHROPIC_API_KEY=<key>` to `.env`, then
-`docker compose build api; docker compose up -d api`. It needs internet, and it sends the question and
-the matching records' details (never people's details or file contents) to Anthropic. The admin's
+**Ask GeoGuard** (`/ask`, D-071, D-086) answers questions about locations, incidents, documents and
+records with Claude (Anthropic) or Gemini (Google). It is off until a key is set in `.env`:
+- **Claude:** `LP_ANTHROPIC_API_KEY=<key>` (model `LP_COPILOT_MODEL`, default `claude-opus-5-5`).
+- **Gemini:** `LP_GEMINI_API_KEY=<key>` from Google AI Studio (model `LP_GEMINI_MODEL`, default
+  `gemini-3.8-flash`). When that model is busy at Google or out of free quota, the next model in
+  `LP_GEMINI_FALLBACK_MODELS` is asked (default `gemini-3.5-flash,gemini-2.5-flash`), each once.
+- **Both keys:** `LP_COPILOT_PROVIDER=gemini` or `anthropic` picks one; otherwise Claude is used.
+
+Then `docker compose up -d api`. It needs internet, and it sends the question and the matching records'
+details (never people's details or file contents) to the provider. **On Gemini's free tier, Google may
+use what is sent to improve its products**; use a paid Gemini tier or Claude for real government records. The admin's
 **WhatsApp test** page is on by default (`LP_ENABLE_WHATSAPP_SIMULATOR`, D-070).
 
 **Image series** (D-074): on any incident, the officers working it can ask for the latest and past
 months of satellite images of the place. The reviewer service, which starts with the app, fetches
-them (needs internet). To add ISRO's Bhoonidhi scenes, put
+them (needs internet). Every picture is centred on the incident's outline, drawn in yellow, and after
+the standard view the worker measures what each clear look shows inside the outline and around it
+(D-087): land cover, greenness and wetness, as charts and a table. To add ISRO's Bhoonidhi scenes, put
 the State's account in `.env` (`LP_BHOONIDHI_USER`, `LP_BHOONIDHI_PASSWORD`), restart the API and the
 reviewer, and use **Test the connection** on the Satellites page. **Analysis and reports** (D-075) has
 weekly and monthly charts with filters, and downloads a PDF or CSV report. Every location, incident
 and citizen report has **Directions** to it in Google Maps (D-073).
+
+Every field report gets a **check** (D-087, `api/app/rules/field_check.yaml`): how far it can be
+relied on as evidence, from its GPS position and accuracy, its photos' own time and place, its timing,
+its detail and what the satellite saw. Officials and the admin see it; the field officer does not.
 
 ## Real data: the screen from space
 
@@ -115,10 +146,9 @@ The pipeline runs on the host, in the venv outside OneDrive. It needs internet; 
 ```powershell
 $env:LP_CACHE_DIR = "C:\lp-cache"                       # imagery cache, never inside OneDrive
 $env:LP_PIPELINE_TOKEN = "<same value as in .env>"
-docker compose exec api python -m app.seed.real_assets   # load or update the 99 real lakes
 C:\lp-cache\venv\Scripts\lp screen                       # weekly screen: watch list in, candidates and coverage out
 C:\lp-cache\venv\Scripts\lp basemap --upload             # offline Sentinel-2 base map for the real-lake maps
-C:\lp-cache\venv\Scripts\lp replay reports\screen\<date>  # after a reset: resend a saved screen, no internet
+C:\lp-cache\venv\Scripts\lp replay reports\screen\<date>  # browser-test stack only: resend a saved screen of the 99 test lakes
 C:\lp-cache\venv\Scripts\lp detect --asset <asset_key>   # one or more lakes from data/assets.geojson, report only
 C:\lp-cache\venv\Scripts\lp assets-areas                 # district, mandal and village of each real lake (OpenStreetMap)
 ```
@@ -129,6 +159,15 @@ Government sources (asset creation engine, `docs/asset-engine.md`). No data-shar
 docker compose exec api python -m app.sources list                                    # data contracts
 docker compose exec api python -m app.sources run hmda_lpc --transport sample --items  # dry run
 docker compose exec api python -m app.sources samples                                  # preview the four fictional samples (never loaded)
+```
+
+The State's tank files (D-088) load from the drop folder, HYDRAA's first. A full load takes about
+20 minutes, so run it from the command line, not the Sources page; the desk keeps working meanwhile.
+After a reset, load them again. Steps: `docs/asset-engine.md` section 7.
+
+```powershell
+docker compose exec api python -m app.sources run hydraa_orr --transport file_drop --apply
+docker compose exec api python -m app.sources run irrigation_inventory --transport file_drop --apply
 ```
 
 Install once: `py -m venv C:\lp-cache\venv`, then `C:\lp-cache\venv\Scripts\pip install -e "pipeline[geo,osm,dev]" planetary-computer`.

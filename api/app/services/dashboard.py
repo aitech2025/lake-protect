@@ -27,6 +27,7 @@ from app.notify import routing
 from app.services import alert_view
 from app.services.alert_view import NOT_RECORDED, in_area, is_waiting
 from app.services.weeks import STATUS_LABEL
+from app.services.locations import listed_sql
 from app.workflow.incidents import UNDECIDED
 
 LEVELS = ("state", "district", "mandal", "village")
@@ -45,6 +46,7 @@ _ASSETS = (
         SELECT ST_PointOnSurface(geom) AS p, status::text AS status FROM boundaries
         WHERE asset_id = a.id AND kind IN ('ftl', 'parcel') ORDER BY valid_from DESC, version DESC LIMIT 1) b ON true
     WHERE (a.is_demo = false OR a.type::text = 'reported_place') AND {scope}
+      AND (a.type::text = 'reported_place' OR {listed})
     ORDER BY a.name
     """
 )
@@ -134,7 +136,7 @@ def overview(db: Session, user: User, *, district: str | None = None, mandal: st
     depth = 0 if district is None else 1 if mandal is None else 2 if village is None else 3
     level = LEVELS[depth]
 
-    every = [dict(r) for r in db.execute(text(_ASSETS.replace("{scope}", access.asset_sql(user, "a")))).mappings()]
+    every = [dict(r) for r in db.execute(text(_ASSETS.replace("{scope}", access.asset_sql(user, "a")).replace("{listed}", listed_sql("a")))).mappings()]
     # WhatsApp test incidents count in the desk's figures, as they show in its lists (D-077).
     incidents = alert_view.list_alerts(db, user=user, include_tests=True)
     with_incidents = {i["asset_id"] for i in incidents}

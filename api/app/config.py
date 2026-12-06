@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     # Ask GeoGuard, the read-only copilot (D-071). Off until a key is given (or ANTHROPIC_API_KEY is set).
     anthropic_api_key: str | None = None
     copilot_model: str = "claude-opus-5-5"
+    # Or Google Gemini (D-086): LP_GEMINI_API_KEY, and LP_COPILOT_PROVIDER=gemini when both keys are set.
+    # Empty provider: Anthropic when its key is set, else Gemini. On Gemini's free tier, Google may use what
+    # is sent to improve its products.
+    copilot_provider: str | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.8-flash"
+    # Tried in order, once each, when the model above is busy, out of free quota or not available (D-086).
+    gemini_fallback_models: str = "gemini-3.5-flash,gemini-2.5-flash"
     # ISRO's Bhoonidhi catalogue (D-074): the State's account, for image series. Never stored or shown.
     bhoonidhi_user: str | None = None
     bhoonidhi_password: str | None = None

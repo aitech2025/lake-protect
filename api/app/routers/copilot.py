@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from app import copilot
 from app.audit import chain
 from app.clock import utcnow
-from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.security import current_user
@@ -16,7 +15,7 @@ router = APIRouter(prefix="/copilot", tags=["copilot"])
 
 @router.get("/status")
 def status(user: User = Depends(current_user)) -> dict:
-    return {"configured": copilot.configured(), "model": settings.copilot_model}
+    return {"configured": copilot.configured(), "provider": copilot.provider(), "model": copilot.model_name()}
 
 
 class Turn(BaseModel):
@@ -42,6 +41,6 @@ def ask(body: AskIn, user: User = Depends(current_user), db: Session = Depends(g
         db.commit()
         raise HTTPException(exc.status_code, str(exc)) from exc
     chain.record(db, actor_id=user.id, action="copilot.asked", entity="copilot",
-                 details={"question": body.question, "search": out["plan"], "counts": out["counts"], "model": settings.copilot_model})
+                 details={"question": body.question, "search": out["plan"], "counts": out["counts"], "model": out.get("model")})
     db.commit()
     return out

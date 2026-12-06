@@ -1,9 +1,12 @@
 """Before and after image chips (CONTEXT.md section 8.4 "Output").
 
 True colour, same window, same stretch for both, with the boundary and the change drawn on top.
-Pixels are enlarged with hard edges, so a chip never suggests more detail than 10 m data has
-(DECISIONS.md D-027 applies the same rule to demo chips). Colours match the desk's legend:
-boundary #46a0ff, buffer #e6463c dashed, change #ffd640 dashed.
+Colours match the desk's legend: boundary #46a0ff, buffer #e6463c dashed, change #ffd640.
+
+Since D-090 the owner found the pictures unclear: pixels are now enlarged smoothly (Lanczos) and lightly
+sharpened, instead of D-027's hard-edged squares, and the change is filled in translucent yellow as well
+as outlined on the newer picture. The header says the pixels are 10 m and smoothed: enlarging shows the
+same 10 m data more legibly; it adds no detail.
 """
 from __future__ import annotations
 
@@ -12,11 +15,12 @@ import io
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FTL = (70, 160, 255)
 BUFFER = (230, 70, 60)
 CHANGE = (255, 214, 64)
+CHANGE_FILL_ALPHA = 96  # of 255: the ground under the change stays visible
 OUT_PX = 640
 
 _FONT_DIRS = [
@@ -66,7 +70,8 @@ def render_week(bands: dict, *, grid, primary_utm, buffer_outer_utm, changes_utm
     change found this week outlined (DECISIONS.md D-057)."""
     rgb = stretch_one(bands)
     return render(rgb, win=(0, grid.height, 0, grid.width), grid=grid, primary_utm=primary_utm,
-                  buffer_outer_utm=buffer_outer_utm, change_utm=changes_utm, label=f"Week {week}", when=when, scene_id=scene_id)
+                  buffer_outer_utm=buffer_outer_utm, change_utm=changes_utm, label=f"Week {week}", when=when, scene_id=scene_id,
+                  fill_change=True)
 
 
 def window_for(component: np.ndarray, min_side_px: int = 64, grow: float = 3.0) -> tuple[int, int, int, int]:
@@ -99,6 +104,17 @@ def _outline(draw: ImageDraw.ImageDraw, geom_px, colour, width: int, dash: int |
                     draw.line([(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a), (x0 + (x1 - x0) * b, y0 + (y1 - y0) * b)], fill=colour, width=width)
 
 
+def _fill(canvas: Image.Image, geom_px) -> None:
+    """Translucent yellow over the change, holes left clear."""
+    mask = Image.new("L", canvas.size, 0)
+    md = ImageDraw.Draw(mask)
+    for p in getattr(geom_px, "geoms", [geom_px]):
+        md.polygon(list(p.exterior.coords), fill=CHANGE_FILL_ALPHA)
+        for hole in p.interiors:
+            md.polygon(list(hole.coords), fill=0)
+    canvas.paste(Image.new("RGB", canvas.size, CHANGE), (0, 0), mask)
+
+
 def render(
     rgb: np.ndarray,
     *,
@@ -110,8 +126,10 @@ def render(
     label: str,
     when: dt.datetime,
     scene_id: str,
-    source_line: str = "Sentinel-2 L2A, 10 m pixels",
+    source_line: str = "Sentinel-2 L2A, 10 m pixels, smoothed",
     credit: str | None = None,
+    fill_change: bool = False,
+    smooth: bool = True,
 ) -> bytes:
     from shapely.affinity import affine_transform
     from shapely.geometry import box
@@ -119,7 +137,11 @@ def render(
     r0, r1, c0, c1 = win
     h, w = r1 - r0, c1 - c0
     scale = OUT_PX / max(h, w)
-    big = Image.fromarray(rgb, "RGB").resize((int(round(w * scale)), int(round(h * scale))), Image.NEAREST)
+    size = (int(round(w * scale)), int(round(h * scale)))
+    if smooth:
+        big = Image.fromarray(rgb, "RGB").resize(size, Image.LANCZOS).filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2))
+    else:
+        big = Image.fromarray(rgb, "RGB").resize(size, Image.NEAREST)
     canvas = Image.new("RGB", (OUT_PX, OUT_PX), (20, 24, 28))
     canvas.paste(big, (0, 0))
     draw = ImageDraw.Draw(canvas)
@@ -130,10 +152,15 @@ def render(
     k = scale / grid.res
     to_px = [k, 0, 0, -k, -x_left * k, y_top * k]
     view = box(x_left, y_top - h * grid.res, x_left + w * grid.res, y_top)
+    if fill_change and change_utm is not None and not change_utm.is_empty:
+        g = change_utm.intersection(view.buffer(grid.res * 4))
+        if not g.is_empty and g.geom_type in ("Polygon", "MultiPolygon"):
+            _fill(canvas, affine_transform(g, to_px))
+            draw = ImageDraw.Draw(canvas)
     for geom, colour, width, dash in (
         (buffer_outer_utm, BUFFER, 2, 7),
         (primary_utm, FTL, 3, None),
-        (change_utm, CHANGE, 3, 6),
+        (change_utm, CHANGE, 3, None if fill_change else 6),
     ):
         if geom is None or geom.is_empty:
             continue

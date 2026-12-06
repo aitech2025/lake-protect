@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Activity, BarChart3, CalendarRange, ChevronDown, ClipboardList, Database, FolderOpen, Inbox, Landmark, Languages, LayoutGrid, LogOut,
   Map as MapIcon, MapPin, Menu, MessageSquareText, MessagesSquare, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Satellite,
-  ScanSearch, ShieldCheck, Sparkles, Sun, Users,
+  ClipboardCheck, ScanSearch, Settings2, ShieldCheck, Sparkles, Sun, Users,
 } from "lucide-react";
 import { api, fmtDate } from "../api";
 import { homeFor, isAdmin, useAuth } from "../auth";
@@ -32,10 +32,13 @@ const NAV: { to: string; key: string; roles: string[]; icon: Icon }[] = [
   { to: "/records", key: "nav.records", roles: STATE, icon: FolderOpen },
   { to: "/analytics", key: "nav.analytics", roles: AREA, icon: BarChart3 },
   { to: "/monthly", key: "nav.monthly", roles: AREA, icon: CalendarRange },
+  // The field visit analysis (D-091): officials who act on field reports and the admin; never the field officer.
+  { to: "/field-analysis", key: "nav.field_analysis", roles: AREA, icon: ClipboardCheck },
   { to: "/sources", key: "nav.sources", roles: STATE, icon: Database },
   { to: "/satellites", key: "nav.satellites", roles: STATE, icon: Satellite },
   { to: "/audit", key: "nav.audit", roles: STATE, icon: ShieldCheck },
   { to: "/system", key: "nav.system", roles: ["admin"], icon: Activity },
+  { to: "/settings", key: "nav.settings", roles: ["admin"], icon: Settings2 },
   { to: "/officials", key: "nav.officials", roles: ["admin"], icon: Users },
   { to: "/whatsapp-test", key: "nav.whatsapp_test", roles: ["admin"], icon: MessagesSquare },
   { to: "/citizen-operations", key: "nav.citizen_ops", roles: ["admin"], icon: ClipboardList },
@@ -45,9 +48,9 @@ const GROUPS = [
   { key: "nav.group.workspace", items: ["/dashboard", "/map", "/inbox", "/ask"] },
   { key: "nav.group.investigations", items: ["/alerts", "/reports"] },
   { key: "nav.group.registry", items: ["/assets", "/registry", "/records"] },
-  { key: "nav.group.analysis", items: ["/analytics", "/monthly"] },
+  { key: "nav.group.analysis", items: ["/analytics", "/monthly", "/field-analysis"] },
   { key: "nav.group.data", items: ["/sources", "/satellites", "/audit", "/system"] },
-  { key: "nav.group.admin", items: ["/officials", "/whatsapp-test", "/citizen-operations"] },
+  { key: "nav.group.admin", items: ["/settings", "/officials", "/whatsapp-test", "/citizen-operations"] },
 ];
 
 const COUNT_EVENT = "lp:notify-count";

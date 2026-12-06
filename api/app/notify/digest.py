@@ -58,7 +58,7 @@ def build(db: Session, user: User, week: str, at: dt.datetime) -> dict | None:
         "asset_id": aid, "asset_name": by_id[aid]["name"], "asset_name_te": by_id[aid]["name_te"],
         "change_type": c["change_type"], "change_label": CHANGE_LABEL.get(c["change_type"], c["change_type"]),
         "area_sq_m": c.get("area_sq_m"), "alert_id": c.get("alert_id"), "alert_code": codes.get(c.get("alert_id")),
-        "continues": c.get("outcome") == "recorded_on_open_incident",
+        "continues": c.get("outcome") in ("recorded_on_open_incident", "recorded_on_closed_incident"),
     } for aid, c in sorted(entries, key=lambda e: (by_id[e[0]]["name"], e[1].get("candidate_id") or 0))]
 
     start, end = week_dates(week)

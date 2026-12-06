@@ -123,6 +123,25 @@ Every start and stop is a row in `monitoring_changes`. The row records who, when
 append-only. The database lets `assets.monitored` change only through such a row. The audit log
 records `location.watch_stopped` and `location.watch_resumed`.
 
+## 4a. The tank register (D-088)
+
+The State's tank files (`docs/asset-engine.md` section 7) hold about 38,000 tanks. Those inside the
+ORR watch area are watched from the start. The rest are **listed, not watched**: they wait in the
+tank register until the admin starts watching one.
+
+- **Where:** Locations, Lakes and water bodies, **Tank register** (`/assets?group=lakes&kind=register`,
+  with `q` and `district` in the address). Searched on the server by tank, village, mandal or the
+  file's ID, 50 at a time; each district officer sees their own districts only.
+- **Opening one:** it opens like any location, with its outline, source and boundary versions.
+  The admin's **Start watching** asks for a reason, like Watch again, and writes a
+  `monitoring_changes` row. From then on it is an ordinary watched location.
+- **Not in lists, maps or counts until then:** a location appears in the Locations list and map, the
+  Overview, the monthly page and the citizen word match only when it is watched, was ever watched, or
+  has a change on record (`locations.listed_sql`). The monthly figure counts a location as watched at
+  the month's end by its start and stop rows; a tank never watched is not counted.
+- **Adding a location over one:** the outline check names the register tank and opens it, so the
+  same place is watched, not added twice.
+
 ## 5. Files
 
 | Part | File |
@@ -132,6 +151,7 @@ records `location.watch_stopped` and `location.watch_resumed`.
 | Adding, checks, stopping and resuming | `api/app/services/locations.py` |
 | API | `api/app/routers/assets.py` |
 | Watched only | `routers/pipeline.py`, `services/dashboard.py`, `notify/digest.py`, `bulletin/stats.py` |
+| Listed, and the tank register (D-088) | `services/locations.py` (`listed_sql`), `GET /assets/register` in `routers/assets.py`, `web/src/desk/TankRegister.tsx` |
 | Desk | `web/src/desk/AddLocation.tsx`, `web/src/desk/Assets.tsx` (kinds, filter, the watch panel), drawing in `web/src/components/MapView.tsx` |
 | Tests | `api/tests/test_locations.py` (21), `api/tests/test_dashboard.py`, `e2e/tests/m14-locations.spec.ts` |
 
@@ -142,6 +162,7 @@ records `location.watch_stopped` and `location.watch_resumed`.
   - `POST /assets/outline-check`;
   - `POST /assets/{id}/monitoring`.
 - `GET /assets/{id}/monitoring`
+- `GET /assets/register?q=&district=&mandal=&offset=&limit=` (D-088)
 
 ## 6. Not built yet
 

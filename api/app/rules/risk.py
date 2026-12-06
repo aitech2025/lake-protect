@@ -16,8 +16,15 @@ RISK_PATH = Path(__file__).with_name("risk.yaml")
 SATELLITE = ("change_found", "no_change", "no_clear_look", "pending", "failed")
 
 
-def rules() -> dict:
+def file_rules() -> dict:
     return yaml.safe_load(RISK_PATH.read_text(encoding="utf-8"))
+
+
+def rules(db=None) -> dict:
+    """The rules in force: the admin's newest version kept in the app (D-091), else the file."""
+    from app.rules import store
+
+    return store.body(db, "risk") or file_rules()
 
 
 def score(*, origin: str = "citizen", satellite: str | None = None, change_area_sq_m: float | None = None,
@@ -25,13 +32,13 @@ def score(*, origin: str = "citizen", satellite: str | None = None, change_area_
           more_reports: int = 0, photos: bool = False, permit_or_work: bool = False, repeat_false_reports: bool = False,
           confirmed_boundary: bool = False, cutoff: dt.date | None = None, change_type: str | None = None,
           sensor_basis: str | None = None, detector_confidence: float | None = None, seen_again: int = 0,
-          history_partial: bool = False) -> dict:
+          history_partial: bool = False, cfg: dict | None = None) -> dict:
     """The score (0 to 100), its band, how sure it is, and every factor with its points.
 
     `origin` "citizen": a citizen's incident, with `satellite` the automatic check's answer.
     `origin` "satellite": an incident the weekly screen found, with what it saw (`change_type`,
     `sensor_basis`, `detector_confidence`, `seen_again`, `history_partial`)."""
-    cfg = rules()
+    cfg = cfg or rules()
     detected = origin != "citizen"
     if not detected and satellite not in SATELLITE:
         raise ValueError(f"Unknown satellite result {satellite}")

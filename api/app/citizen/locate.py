@@ -69,13 +69,15 @@ def from_words(db: Session, words: str | None) -> dict | None:
     """A point on the one watched location the words name, or None if they name none or several."""
     if not words or len(words.strip()) < 3:
         return None
+    from app.services.locations import listed_sql
+
     norm = re.sub(r"\s+", " ", words.lower())
     rows = db.execute(text(
         """
         SELECT a.id, a.name, a.name_te, ST_X(ST_PointOnSurface(b.geom)) AS lon, ST_Y(ST_PointOnSurface(b.geom)) AS lat
         FROM assets a JOIN LATERAL (SELECT geom FROM boundaries b WHERE b.asset_id = a.id AND b.kind IN ('ftl', 'parcel')
                                     ORDER BY b.version DESC LIMIT 1) b ON true
-        WHERE a.type::text <> 'reported_place'
+        WHERE a.type::text <> 'reported_place' AND """ + listed_sql("a") + """
         """
     )).mappings().all()
     hits = [r for r in rows if re.search(rf"\b{re.escape(r['name'].lower())}\b", norm)

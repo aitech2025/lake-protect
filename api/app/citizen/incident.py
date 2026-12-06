@@ -63,7 +63,7 @@ def reported_place(db: Session, report: CitizenReport, lon: float, lat: float, a
         asset_key=f"rep-{report.ref.lower()}", name=f"Reported place {report.ref}",
         name_te=f"పౌరులు తెలిపిన ప్రదేశం {report.ref}",
         type="reported_place", cohort=rules.cohort_for_status("derived").value, district=area.get("district"),
-        mandal=area.get("mandal"), village=area.get("village"), survey_numbers=[], baseline_date=rules.policy_cutoff_date(),
+        mandal=area.get("mandal"), village=area.get("village"), survey_numbers=[], baseline_date=rules.policy_cutoff_date(db),
         is_demo=report.is_demo, added_at=at,
         notes=f"INTERNAL SUPPORT RECORD — NOT A REGISTERED GOVERNMENT ASSET. Candidate location from citizen report {report.ref}." + (f" District and mandal: {area['source']}." if area.get("source") else ""),
     )

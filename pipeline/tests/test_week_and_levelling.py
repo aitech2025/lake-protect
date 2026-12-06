@@ -16,7 +16,7 @@ def test_levelling_is_its_own_change_type():
     assert CHANGE_NAMES[table[OTHER, BARE]] == "levelling" and table[OTHER, BARE] == LEVELLING
     assert CHANGE_NAMES[table[VEG, BARE]] == "clearing"
     assert rules()["stage_by_change"]["levelling"] == "land_levelled"
-    assert rule_version() == "detect-v2"
+    assert rule_version() == "detect-v3"
 
 
 def test_week_image_is_a_png_of_the_whole_asset():

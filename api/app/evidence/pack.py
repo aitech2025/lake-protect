@@ -109,9 +109,17 @@ def build(db: Session, alert: Alert, user: User, at: dt.datetime | None = None) 
     before = store.get_object(cand.before_chip) if cand.before_chip else b""
     after = store.get_object(cand.after_chip) if cand.after_chip else b""
     if before:
-        files["evidence/before.png"] = (before, "derived", f"Last clear image chip, {cand.last_clear_at}, boundary drawn on top")
+        if "vs_reference" in (cand.flags or []) and cand.before_chip_at:  # detect-v3 (D-090)
+            files["evidence/before.png"] = (before, "derived", f"Reference image chip, {cand.before_chip_at}: the place in the "
+                                            "reference season the screen compares with; boundary and change outlined")
+        else:
+            files["evidence/before.png"] = (before, "derived", f"Last clear image chip, {cand.last_clear_at}, boundary drawn on top")
     if after:
-        files["evidence/after.png"] = (after, "derived", f"First changed image chip, {cand.first_changed_at}, same window")
+        if cand.after_chip_at:
+            files["evidence/after.png"] = (after, "derived", f"Newest clear image chip, {cand.after_chip_at}, same window; the change "
+                                           "outlined and filled")
+        else:
+            files["evidence/after.png"] = (after, "derived", f"First changed image chip, {cand.first_changed_at}, same window")
     doc_view = []
     for d in documents:
         if d.file_key:
@@ -175,7 +183,7 @@ def build(db: Session, alert: Alert, user: User, at: dt.datetime | None = None) 
         "reviews": review_view,
         "decisions": decisions,
         "documents": doc_view,
-        "policy_cutoff": rules.policy_cutoff_date().isoformat(),
+        "policy_cutoff": rules.policy_cutoff_date(db).isoformat(),
         "statement": STATEMENT,
         "counsel_reviewed": counsel_reviewed,
         "version": version,

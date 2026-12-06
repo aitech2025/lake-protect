@@ -31,6 +31,10 @@ from app.services import boundaries as bsvc
 from app.workflow import incidents as lifecycle
 
 STATEMENT_EN = "Imagery shows physical change. It does not establish title or legality."
+# Who sees the check of a field report (D-087): the officials who act on it, and the admin.
+FIELD_CHECK_ROLES = frozenset({"district_officer", "senior_official", "admin"})
+# Timeline events a field officer does not see: the check of their own report.
+HIDDEN_FROM_FIELD = frozenset({"incident.field_report_checked"})
 
 # What changed, in the words the officials use.
 CHANGE_LABEL = {
@@ -260,6 +264,11 @@ def _what_changed(db: Session, alert: Alert, cand: Candidate, observations, chec
         "built_without_radar": "built_without_radar" in (cand.flags or []),
         "detector_confidence": float(cand.confidence) if cand.confidence is not None else None,
         "has_images": bool(cand.before_chip and cand.after_chip),
+        # The images' own dates (D-090). detect-v3 compares with the place's 2015 reference image.
+        "before_image_at": _iso(cand.before_chip_at), "after_image_at": _iso(cand.after_chip_at),
+        "vs_reference": "vs_reference" in (cand.flags or []),
+        "reference_at": _iso(cand.before_chip_at) if "vs_reference" in (cand.flags or []) else None,
+        "reference_2016": "reference_2016" in (cand.flags or []),
     }
 
 
@@ -372,8 +381,9 @@ def _officer_blocks(db: Session, alert: Alert, asset: Asset, users: dict, user: 
     }
 
 
-def _casework_block(db: Session, alert: Alert, users: dict) -> dict:
-    """The field visits, field reports and recommendations on an incident (D-067), newest last."""
+def _casework_block(db: Session, alert: Alert, users: dict, viewer: User | None = None) -> dict:
+    """The field visits, field reports and recommendations on an incident (D-067), newest last. Each report
+    carries its check (D-087) for the officials who act on it and the admin; never for a field officer."""
     from app.models import AssetInspection, FieldReport, IncidentAssignment, IncidentRecommendation
     from app import access
 
@@ -384,6 +394,11 @@ def _casework_block(db: Session, alert: Alert, users: dict) -> dict:
     recs = db.scalars(select(IncidentRecommendation).where(IncidentRecommendation.alert_id == alert.id).order_by(IncidentRecommendation.id)).all()
     asset = access.asset_of(db, alert)
     cur = assignments[-1] if assignments else None
+    checks: dict[int, dict] = {}
+    if viewer is not None and viewer.role in FIELD_CHECK_ROLES:
+        from app.services import field_check
+
+        checks = field_check.for_reports(db, [r.id for r in reports])
     return {
         "assignment": None if cur is None else {
             "id": cur.id, "field_officer_id": cur.field_officer_id, "field_officer": name(cur.field_officer_id),
@@ -399,6 +414,9 @@ def _casework_block(db: Session, alert: Alert, users: dict) -> dict:
             "lat": visits[r.inspection_id].lat if r.inspection_id in visits else None,
             "lon": visits[r.inspection_id].lon if r.inspection_id in visits else None,
             "photos": len(visits[r.inspection_id].photo_paths) if r.inspection_id in visits else 0,
+            "gps_accuracy_m": float(visits[r.inspection_id].gps_accuracy_m)
+            if r.inspection_id in visits and visits[r.inspection_id].gps_accuracy_m is not None else None,
+            "check": checks.get(r.id),
         } for r in reports],
         "recommendation": None if not recs else {
             "id": recs[-1].id, "recommendation": recs[-1].recommendation, "note": recs[-1].note, "by": name(recs[-1].recommended_by),
@@ -448,7 +466,7 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
 
     return {
         **row,
-        **_casework_block(db, alert, users),
+        **_casework_block(db, alert, users, user),
         "statement": STATEMENT_EN,
         "statement_key": "statement.imagery",
         "candidate": {
@@ -506,7 +524,7 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
             for r in db.scalars(select(IncidentReview).where(IncidentReview.alert_id == alert.id).order_by(IncidentReview.id))
         ],
         "related": None if related is None else {"id": related.id, "code": related.code, "state": related.state, "resolution": related.resolution},
-        "timeline": _timeline(db, alert, timeline, users),
+        "timeline": _timeline(db, alert, [t for t in timeline if user.role in FIELD_CHECK_ROLES or t["action"] not in HIDDEN_FROM_FIELD], users),
         # The risk score of every incident (D-082, D-083): officials only.
         "risk": _risk(db, alert.id),
         # What the screen saw change, for an incident it found (D-084).
@@ -535,5 +553,5 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
             for r in db.scalars(select(ImageryRequest).where(ImageryRequest.alert_id == alert.id).order_by(ImageryRequest.id))
         ],
         **_officer_blocks(db, alert, asset, users, user),
-        "policy_cutoff_date": rules.policy_cutoff_date().isoformat(),
+        "policy_cutoff_date": rules.policy_cutoff_date(db).isoformat(),
     }

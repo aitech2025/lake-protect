@@ -29,7 +29,7 @@ from app.audit import chain
 from app.citizen import service as citizen
 from app.clock import utcnow
 from app.db import db_guard, get_db
-from app.models import Asset, AssetScreen, ScreenRun, User
+from app.models import Asset, AssetScreen, Candidate, ScreenRun, User
 from app.notify import service as notify
 from app.routers.candidates import pipeline_token
 from app.security import current_user
@@ -58,6 +58,7 @@ def watchlist(db: Session = Depends(get_db)) -> dict:
                 "name": asset.name,
                 "cohort": asset.cohort,
                 "type": asset.type,
+                "district": asset.district,
                 "baseline_date": asset.baseline_date.isoformat(),
                 "boundaries": {k: {"version": b["version"], "status": b["status"], "geometry": b["geometry"]} for k, b in bset.items()},
             }
@@ -100,6 +101,8 @@ class RunIn(BaseModel):
     finished_at: dt.datetime
     outcomes: dict = {}
     assets: list[AssetScreenIn]
+    # The admin's satellite pull this run answers (D-091); None for the weekly screen.
+    screen_request_id: int | None = None
 
 
 @router.post("/pipeline/runs", status_code=201, dependencies=[Depends(pipeline_token)])
@@ -124,6 +127,7 @@ def record_run(body: RunIn, db: Session = Depends(get_db)) -> dict:
             finished_at=body.finished_at,
             assets_total=len(body.assets),
             outcomes=body.outcomes,
+            screen_request_id=body.screen_request_id,
         )
         db.add(run)
         db.flush()
@@ -157,8 +161,9 @@ def record_run(body: RunIn, db: Session = Depends(get_db)) -> dict:
         db.commit()
     # After the run is safely stored: the week's digest, once per person per week. It never fails the
     # run, or the pipeline would send the run again; the admin can send it from the Officials page.
+    # A satellite pull the admin asked for (D-091) sends none: the weekly screen's run does.
     try:
-        digests = notify.send_digests(db, week, at=utcnow())["sent"]
+        digests = notify.send_digests(db, week, at=utcnow())["sent"] if body.screen_request_id is None else 0
         db.commit()
     except Exception as exc:  # noqa: BLE001
         db.rollback()
@@ -182,7 +187,7 @@ def record_run(body: RunIn, db: Session = Depends(get_db)) -> dict:
 @router.get("/pipeline/last-run", dependencies=[Depends(pipeline_token)])
 def last_run(db: Session = Depends(get_db)) -> dict:
     """When the last weekly screen ran: the scheduled screener waits out the week after a restart (D-080)."""
-    row = db.execute(text("SELECT as_of, started_at, finished_at FROM screen_runs WHERE NOT is_demo "
+    row = db.execute(text("SELECT as_of, started_at, finished_at FROM screen_runs WHERE NOT is_demo AND screen_request_id IS NULL "
                           "ORDER BY finished_at DESC NULLS LAST, id DESC LIMIT 1")).mappings().first()
     return {"last": None if row is None else {k: (v.isoformat() if v is not None else None) for k, v in row.items()}}
 
@@ -286,12 +291,19 @@ def pending_series(db: Session = Depends(get_db)) -> dict:
     for s in image_series.pending(db):
         alert = db.get(Alert, s.alert_id)
         asset = db.get(Asset, s.asset_id)
-        lon, lat = db.execute(text("SELECT ST_X(ST_PointOnSurface(c.geom)), ST_Y(ST_PointOnSurface(c.geom)) FROM candidates c WHERE c.id = :c"),
-                              {"c": alert.candidate_id}).one()
+        lon, lat, geom = db.execute(text("SELECT ST_X(ST_PointOnSurface(c.geom)), ST_Y(ST_PointOnSurface(c.geom)), ST_AsGeoJSON(c.geom, 7) "
+                                         "FROM candidates c WHERE c.id = :c"), {"c": alert.candidate_id}).one()
+        cand = db.get(Candidate, alert.candidate_id)
         bset = bsvc.current_boundary_set(db, asset.id)
         out.append({
             "id": s.id, "alert_id": alert.id, "code": alert.code, "lon": lon, "lat": lat, "months": s.months,
             "start_date": s.start_date.isoformat(), "end_date": s.end_date.isoformat(), "with_isro": s.with_isro, "attempts": s.attempts,
+            # The incident's outline, drawn on every picture and analysed look by look (D-087): the change the
+            # weekly screen found, or the spot a citizen reported.
+            "change": {"geometry": json.loads(geom), "kind": "reported_spot" if alert.origin == "citizen" else "detected_change",
+                       "change_type": cand.change_type, "area_sq_m": float(cand.area_sq_m),
+                       "last_clear_at": cand.last_clear_at.isoformat() if cand.last_clear_at else None,
+                       "first_changed_at": cand.first_changed_at.isoformat() if cand.first_changed_at else None},
             "asset": {"id": asset.id, "asset_key": asset.asset_key, "name": asset.name, "baseline_date": asset.baseline_date.isoformat(),
                       "boundaries": {k: {"version": b["version"], "status": b["status"], "geometry": b["geometry"]} for k, b in bset.items()}},
         })
@@ -310,16 +322,20 @@ class FrameIn(BaseModel):
     bands: str | None = None
     note: str | None = None
     png_b64: str | None = None
+    # The incident's polygon drawn on the picture (D-087): "detected_change" or "reported_spot".
+    outline: Literal["detected_change", "reported_spot"] | None = None
 
 
 class SeriesResultIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # "standard": the Sentinel-2 pictures, first; "done": the close-up added (append) or everything (D-078).
-    status: Literal["standard", "done", "failed"]
+    # "standard": the Sentinel-2 pictures, first; "analysis": the temporal analysis of the incident's outline
+    # (D-087); "done": the close-up added (append) or everything (D-078).
+    status: Literal["standard", "analysis", "done", "failed"]
     frames: list[FrameIn] = []
     isro_scenes: list[dict] = []
     detail: str | None = None
     append: bool = False
+    analysis: dict | None = None
 
 
 @router.post("/pipeline/image-series/{series_id}", dependencies=[Depends(pipeline_token)])
@@ -338,9 +354,11 @@ def post_series(series_id: int, body: SeriesResultIn, db: Session = Depends(get_
                 image_series.failed(db, s, body.detail or "The satellite worker could not finish", utcnow())
             elif body.status == "standard":
                 image_series.record_standard(db, s, {"frames": [f.model_dump() for f in body.frames], "detail": body.detail}, utcnow())
+            elif body.status == "analysis":
+                image_series.record_analysis(db, s, body.analysis or {}, utcnow())
             else:
                 image_series.record(db, s, {"frames": [f.model_dump() for f in body.frames], "isro_scenes": body.isro_scenes,
-                                            "detail": body.detail, "append": body.append}, utcnow())
+                                            "detail": body.detail, "append": body.append, "analysis": body.analysis}, utcnow())
             db.commit()
     except image_series.SeriesError as exc:
         db.rollback()

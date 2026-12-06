@@ -2,17 +2,18 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, fmtDate, fmtDateTime } from "../api";
-import { AuthImage, useAsync } from "../components/Bits";
+import { AuthImage } from "../components/Bits";
 import { notifyCountChanged } from "../components/Layout";
 
 /**
  * What officers do on an incident a citizen reported (DECISIONS.md D-064, D-067): acknowledge, notes,
- * satellite looks to compare, sharper images, legal records and documents, and the weekly watch.
+ * satellite looks to compare, legal records and documents, and the weekly watch. Sharper images are asked for
+ * on any incident, in its own tab (SharperImage.tsx).
  * Deciding follows the incident's lifecycle panel (recommend, approve, close). The server checks every step.
  */
 const DOC_TYPES = ["notification", "survey_map", "land_record", "government_order", "court_order", "recovery_order", "other"];
 
-function useAct(onDone: () => void) {
+export function useAct(onDone: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (path: string, init: { json?: unknown; body?: FormData }, after?: () => void) => {
@@ -43,18 +44,13 @@ function Block({ title, children, testId }: { title: string; children: ReactNode
   );
 }
 
-/** The side panel: acknowledge, sharper images and the weekly watch. */
+/** The side panel: acknowledge and the weekly watch. Sharper images are the incident's own tab (SharperImage.tsx). */
 export function CitizenSide({ a, onDone }: { a: any; onDone: () => void }) {
   const { t } = useTranslation();
   const o = a.officer;
   const can = a.can ?? {};
   const { error, busy, run } = useAct(onDone);
   const [ackNote, setAckNote] = useState("");
-  const sources = useAsync(() => api<{ items: any[] }>("/satellites?purpose=sharper&active=true"), []);
-  const providers: any[] = sources.data?.items ?? [];
-  const [chosen, setProvider] = useState("");
-  const provider = chosen || providers[0]?.key || "";
-  const [imgNote, setImgNote] = useState("");
   const [placeName, setPlaceName] = useState("");
   const [reason, setReason] = useState("");
   const closed = a.state === "CLOSED" || !can.act;
@@ -70,38 +66,6 @@ export function CitizenSide({ a, onDone }: { a: any; onDone: () => void }) {
               {t("act.ack")}
             </button>
           </>
-        )}
-      </Block>
-
-      <Block title={t("act.sharper_title")} testId="officer-sharper">
-        {!closed && <>
-        <p className="small muted">{t("act.sharper_help")}</p>
-        <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label={t("act.provider")} data-testid="sharper-provider">
-          {providers.map((p) => (
-            <option key={p.key} value={p.key}>{p.name}{p.price_usd_per_sq_km !== null ? ` · US$ ${p.price_usd_per_sq_km}/sq km` : ` · ${t("sat.price_on_request")}`}</option>
-          ))}
-        </select>
-        <input value={imgNote} onChange={(e) => setImgNote(e.target.value)} placeholder={t("act.why_sharper")} aria-label={t("act.why_sharper")} data-testid="sharper-note" />
-        <button type="button" className="btn secondary" disabled={busy || !provider} onClick={() => void run(`/alerts/${a.id}/imagery-request`, { json: { provider, note: imgNote || null } }, () => setImgNote(""))} data-testid="sharper-submit">
-          {t("act.sharper_request")}
-        </button>
-        </>}
-        {a.imagery_requests.length > 0 && (
-          <ul className="officer-list" data-testid="sharper-list">
-            {a.imagery_requests.map((r: any) => (
-              <li key={r.id}>
-                <span><b className={`delivery ${r.status === "approved" ? "sent" : r.status === "declined" ? "failed" : "queued"}`}>{t(`act.img_status.${r.status}`)}</b> {r.provider_name ?? r.provider}
-                  {r.est_cost_usd !== null ? ` · ~US$ ${Math.round(r.est_cost_usd).toLocaleString("en-IN")}` : ""}</span>
-                <span className="small muted">{r.requested_by}{r.note ? `: ${r.note}` : ""}{r.decided_by && r.status !== "recorded" ? ` · ${r.decided_by}${r.decision_note ? `: ${r.decision_note}` : ""}` : ""}</span>
-                {r.status === "requested" && can.approve_imagery && (
-                  <span className="officer-buttons">
-                    <button type="button" className="btn secondary" onClick={() => void run(`/alerts/${a.id}/imagery-requests/${r.id}/decision`, { json: { approve: true } })} data-testid={`sharper-approve-${r.id}`}>{t("act.approve_img")}</button>
-                    <button type="button" className="btn secondary" onClick={() => void run(`/alerts/${a.id}/imagery-requests/${r.id}/decision`, { json: { approve: false } })}>{t("act.decline_img")}</button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
         )}
       </Block>
 

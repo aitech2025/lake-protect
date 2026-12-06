@@ -33,7 +33,7 @@ class DatasetSpec:
 
     dataset: str
     file_name: str
-    format: str  # "csv" or "geojson"
+    format: str  # "csv", "geojson" or "kml"
     required: bool
     fields: tuple[str, ...]
     description: str
@@ -194,6 +194,46 @@ def read_geojson(payload: Payload, spec: DatasetSpec) -> list[dict]:
         missing = [k for k in spec.fields if k not in props]
         if missing:
             raise SourceError(f"{spec.file_name}: feature {n} is missing {', '.join(missing)}")
+    return features
+
+
+KML_NS = "{http://www.opengis.net/kml/2.2}"
+
+
+def _kml_ring(coords: str | None) -> list[list[float]]:
+    return [[float(v) for v in c.split(",")[:2]] for c in (coords or "").split()]
+
+
+def read_kml(payload: Payload, spec: DatasetSpec) -> list[dict]:
+    """KML placemarks as GeoJSON-like features: their ExtendedData fields as properties, and their
+    polygons as a Polygon or MultiPolygon. A file that declares a DOCTYPE or entities is refused."""
+    import xml.etree.ElementTree as ET
+
+    head = payload.content[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise SourceError(f"{spec.file_name}: KML with a DOCTYPE or entities is not read")
+    try:
+        root = ET.fromstring(payload.content)
+    except ET.ParseError as exc:
+        raise SourceError(f"{spec.file_name}: not KML ({exc})") from exc
+    features = []
+    for n, pm in enumerate(root.iter(f"{KML_NS}Placemark"), start=1):
+        props = {sd.get("name"): (sd.text or "").strip() for sd in pm.iter(f"{KML_NS}SimpleData")}
+        props |= {d.get("name"): (d.findtext(f"{KML_NS}value") or "").strip() for d in pm.iter(f"{KML_NS}Data")}
+        missing = [k for k in spec.fields if k not in props]
+        if missing:
+            raise SourceError(f"{spec.file_name}: placemark {n} is missing {', '.join(missing)}")
+        polygons = []
+        for poly in pm.iter(f"{KML_NS}Polygon"):
+            outer = _kml_ring(poly.findtext(f"{KML_NS}outerBoundaryIs/{KML_NS}LinearRing/{KML_NS}coordinates"))
+            holes = [_kml_ring(h.findtext(f"{KML_NS}LinearRing/{KML_NS}coordinates")) for h in poly.findall(f"{KML_NS}innerBoundaryIs")]
+            polygons.append([outer, *holes])
+        geometry = None
+        if len(polygons) == 1:
+            geometry = {"type": "Polygon", "coordinates": polygons[0]}
+        elif polygons:
+            geometry = {"type": "MultiPolygon", "coordinates": polygons}
+        features.append({"type": "Feature", "properties": props, "geometry": geometry})
     return features
 
 

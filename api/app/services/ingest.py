@@ -75,6 +75,9 @@ class CandidateIn(BaseModel):
     area_growth: float | None = None
     before_chip_png_b64: str | None = None
     after_chip_png_b64: str | None = None
+    # The dates of the two images (D-090): detect-v3's "before" image is the 2015 reference.
+    before_image_at: dt.date | None = None
+    after_image_at: dt.date | None = None
 
 
 def _store_chip(asset: Asset, kind: str, b64: str | None) -> str | None:
@@ -119,6 +122,36 @@ def _overlapping_alerts(db: Session, candidate: Candidate, states: frozenset[str
         {"n": candidate.id, "states": sorted(states)},
     ).all()
     return [db.get(Alert, i) for i in ids]
+
+
+def _seen_on_closed(db: Session, candidate: Candidate, earlier: list[Alert], auto_close: bool) -> Alert | None:
+    """The closed or dismissed incident a change seen again belongs to (D-090), or None.
+
+    Since detect-v3 every screen compares a place with its 2015 reference, so a change already decided,
+    or kept as a record before the cut-off, is seen again every week. It is recorded on that incident,
+    not opened again, when it adds less than the minimum area to what the earlier incidents covered and
+    it began on or before that incident ended. A record the legal check closed (before the cut-off) takes
+    only a change the legal check would close too: one dated after the cut-off opens an incident. Growth,
+    or a change that began after the incident was closed, still opens a new incident linked to the
+    earlier one."""
+    if not earlier:
+        return None
+    added = db.scalar(text(
+        """
+        SELECT ST_Area(ST_Transform(ST_Difference(n.geom, (SELECT ST_Union(c.geom) FROM candidates c WHERE c.id = ANY(:ids))), 32644))
+        FROM candidates n WHERE n.id = :n
+        """), {"n": candidate.id, "ids": [a.candidate_id for a in earlier]})
+    if round(added or 0) >= rules.rules()["min_candidate_area_sq_m"]:
+        return None
+    for a in earlier:  # the most recently changed first
+        if a.resolution == "auto":
+            if auto_close:
+                return a
+            continue
+        ended = (a.closed_at or a.updated_at).date()
+        if candidate.first_changed_at <= ended:
+            return a
+    return None
 
 
 def _new_alert(db: Session, candidate: Candidate, asset: Asset, at: dt.datetime, related_id: int | None = None) -> Alert:
@@ -198,6 +231,8 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
         before_chip=_store_chip(asset, "before", body.before_chip_png_b64),
         after_chip=_store_chip(asset, "after", body.after_chip_png_b64),
         area_growth=body.area_growth,
+        before_chip_at=body.before_image_at,
+        after_chip_at=body.after_image_at,
         created_at=at,
     )
     db.add(candidate)
@@ -223,6 +258,19 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
             return _out(alert, candidate, check, "recorded_on_open_incident")
 
     earlier = _overlapping_alerts(db, candidate, frozenset({IncidentState.CLOSED.value, IncidentState.DISMISSED.value}))
+    known = _seen_on_closed(db, candidate, earlier, verdict in lifecycle.AUTO_CLOSE)
+    if known is not None:
+        chain.record(
+            db,
+            actor_id=None,
+            action="recheck.seen_on_closed",
+            entity="alert",
+            entity_id=known.id,
+            details={"recheck_candidate_id": candidate.id, "area_sq_m": float(candidate.area_sq_m),
+                     "change_type": candidate.change_type, "legal_result": verdict},
+            at=at,
+        )
+        return _out(known, candidate, check, "recorded_on_closed_incident")
     related = next((a.id for a in earlier if a.resolution != "auto"), None)
     alert = _new_alert(db, candidate, asset, at, related)
     risk.assess(db, alert, at, "detected")  # at once, before any review (D-083)

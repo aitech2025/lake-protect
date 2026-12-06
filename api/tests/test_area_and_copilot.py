@@ -58,6 +58,7 @@ def test_copilot_search_keeps_to_the_officials_area_and_state_level_records(db):
 def test_copilot_says_when_it_is_not_set_up(db, client, monkeypatch):
     team = Team(db)
     monkeypatch.setattr(settings, "anthropic_api_key", None)
+    monkeypatch.setattr(settings, "gemini_api_key", None)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     assert client.get("/copilot/status", headers=auth(team.district)).json()["configured"] is False

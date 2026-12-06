@@ -26,6 +26,7 @@ from lake_protect.stac import parse_items, scenes_for, search_items
 API_FIELDS = (
     "asset_id", "geometry", "change_type", "stage_estimate", "last_clear_at", "first_changed_at", "observations",
     "sensor_basis", "confidence", "rule_version", "flags", "area_growth", "before_chip_png_b64", "after_chip_png_b64",
+    "before_image_at", "after_image_at",
 )
 
 
@@ -71,6 +72,10 @@ def aois_from_watchlist(items: list[dict], keys: list[str] | None) -> list[Asset
 def run(aois: list[AssetAOI], as_of: dt.date, workers: int = 16, with_chips: bool = True, use_radar: bool = True, log=print) -> tuple[list[AssetResult], dict]:
     from shapely.ops import unary_union
 
+    if rules().get("method") == "since_reference":  # detect-v3: against December 2015 (D-090)
+        from lake_protect import since
+
+        return since.run(aois, as_of, workers=workers, with_chips=with_chips, use_radar=use_radar, log=log)
     t0 = time.time()
     start = min(window_start(a.baseline_date) for a in aois)
     bbox = unary_union([a.ring_ll for a in aois]).bounds

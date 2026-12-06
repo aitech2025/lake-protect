@@ -306,9 +306,11 @@ def field_officers_for(db: Session, alert: Alert) -> list[dict]:
 
 
 def submit_field_report(db: Session, alert: Alert, user: User, *, outcome: str, findings: str, observed_at: dt.datetime,
-                        lat: float | None, lon: float | None, photos: list[bytes], at: dt.datetime | None = None) -> FieldReport:
-    """The assigned field officer's report: the visit (GPS, photos) and what they found."""
-    from app.services import inspections
+                        lat: float | None, lon: float | None, photos: list[bytes], at: dt.datetime | None = None,
+                        gps_accuracy_m: float | None = None) -> FieldReport:
+    """The assigned field officer's report: the visit (GPS, photos) and what they found. The report is then
+    checked against the incident (D-087) for the officials who act on it."""
+    from app.services import field_check, inspections
 
     at = as_utc(at)
     who = Actor(db, alert, user)
@@ -318,9 +320,11 @@ def submit_field_report(db: Session, alert: Alert, user: User, *, outcome: str, 
     findings = _note(findings, "Your findings")
     if observed_at > at + dt.timedelta(minutes=5):
         raise Refused("The visit cannot be in the future", 422)
+    # A photo's own time and position are read before they are removed with the rest of its metadata.
+    facts = [field_check.photo_facts(p) for p in photos]
     try:
         visit = inspections.record(db, who.asset, user, outcome=outcome, notes=findings, observed_at=observed_at, lat=lat, lon=lon,
-                                   photos=photos, alert_id=alert.id)
+                                   photos=photos, alert_id=alert.id, gps_accuracy_m=gps_accuracy_m)
     except inspections.InspectionRefused as exc:
         raise Refused(str(exc), 422) from exc
     cur = current_assignment(db, alert.id)
@@ -332,6 +336,7 @@ def submit_field_report(db: Session, alert: Alert, user: User, *, outcome: str, 
                  details={"field_report_id": row.id, "inspection_id": visit.id, "outcome": outcome, "photos": len(visit.photo_paths),
                           "gps": lat is not None})
     _step(db, alert, S.FIELD_REPORTED.value, actor=user, note=findings, label=LABEL["report"], at=at, details={"field_report_id": row.id})
+    field_check.assess(db, row, at, facts=facts)
     from app.notify import service as notify
 
     notify.field_reported(db, alert, user, outcome, findings, at)

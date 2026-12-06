@@ -62,6 +62,14 @@ function describe(e: any, t: (k: string, o?: any) => string, lang: string): Omit
       return { icon: Images, tone: "sat", title: t("thread.images_ready", { count: (d.dates ?? []).length }), who: null };
     case "incident.image_series_failed":
       return { icon: Images, tone: "sat", title: t("timeline.incident.image_series_failed"), who: null };
+    case "incident.image_series_analysis":
+      return { icon: Images, tone: "sat", title: d.error ? t("thread.analysis_failed") : t("thread.analysis", { count: d.looks ?? 0 }), who: null,
+        note: d.change ? t("thread.analysis_change", { from: t(`changed.cover.${d.change.from_cover}`, { defaultValue: d.change.from_cover ?? "" }),
+          to: t(`changed.cover.${d.change.to_cover}`, { defaultValue: d.change.to_cover }), since: fmtDate(d.change.since, lang) })
+          : d.latest_cover ? t("thread.analysis_same", { cover: t(`changed.cover.${d.latest_cover}`, { defaultValue: d.latest_cover }) }) : null };
+    case "incident.field_report_checked":
+      return { icon: ClipboardCheck, tone: "field", title: t("thread.field_checked", { score: Math.round(d.score), band: t(`fieldcheck.band.${d.band}`) }), who: null,
+        note: d.attention?.length ? t("thread.field_checked_look", { count: d.attention.length }) : null };
     case "imagery.requested":
       return { icon: ZoomIn, tone: "sat", title: t("thread.closeup_ordered"), who: by, note: d.note, quote: true };
     case "incident.risk_scored":

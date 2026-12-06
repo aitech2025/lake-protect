@@ -12,6 +12,7 @@ import { PageState, TableRegion } from "../components/PageState";
 import { AddLocation, pick, type Categories } from "./AddLocation";
 import { Documents, WeeklyRecord } from "./AssetRecord";
 import { CoverageLine, ScreeningSummary } from "./Screening";
+import { TankRegister, useRegisterCount } from "./TankRegister";
 
 /** The page's four sections (D-070): lands holds every kind of land other than water. */
 type Group = "all" | "lakes" | "lands" | "citizen";
@@ -38,8 +39,11 @@ function PlannedKind({ c }: { c: Categories["items"][number] }) {
   );
 }
 
-/** Whether the weekly screen watches this location, who changed it and why; the admin stops or resumes it. */
-function WatchControl({ assetId, p, onChanged }: { assetId: number; p: any; onChanged: () => void }) {
+/**
+ * Whether the weekly screen watches this location, who changed it and why; the admin stops or resumes it.
+ * A tank in the register (D-088) was never watched: the admin starts watching it here.
+ */
+export function WatchControl({ assetId, p, onChanged }: { assetId: number; p: any; onChanged: () => void }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { user } = useAuth();
@@ -48,6 +52,8 @@ function WatchControl({ assetId, p, onChanged }: { assetId: number; p: any; onCh
   const [reason, setReason] = useState("");
   const [openIncidents, setOpenIncidents] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Never watched and never stopped: a tank waiting in the register (D-088).
+  const registerOnly = !p.monitored && !p.monitoring_changed_at;
   useEffect(() => {
     setOpen(false);
     setReason("");
@@ -78,23 +84,25 @@ function WatchControl({ assetId, p, onChanged }: { assetId: number; p: any; onCh
         <h2 className="title-s">{t("locations.watch")}</h2>
         {isAdmin(user) && !open && (
           <button type="button" className={p.monitored ? "btn danger" : "btn"} onClick={() => setOpen(true)} data-testid="watch-toggle">
-            {p.monitored ? t("locations.stop") : t("locations.resume")}
+            {p.monitored ? t("locations.stop") : registerOnly ? t("locations.start") : t("locations.resume")}
           </button>
         )}
       </div>
       <p data-testid="watch-status">
-        {p.monitored ? t("locations.watched_since") : <b className="flag">{t("locations.stopped_since", { date: fmtDate(p.monitoring_changed_at, lang), reason: p.monitoring_reason })}</b>}
+        {p.monitored ? t("locations.watched_since")
+          : registerOnly ? <span data-testid="watch-register-only">{t("locations.register_only")}</span>
+          : <b className="flag">{t("locations.stopped_since", { date: fmtDate(p.monitoring_changed_at, lang), reason: p.monitoring_reason })}</b>}
         {p.added_by && <span className="small muted"> {t("locations.added_by", { name: p.added_by, date: fmtDate(p.added_at, lang) })}</span>}
       </p>
       {open && (
         <div className="watch-form">
-          <p className="banner warn">{p.monitored ? t("locations.stop_warn", { n: openIncidents ?? "…" }) : t("locations.resume_warn")}</p>
+          <p className="banner warn">{p.monitored ? t("locations.stop_warn", { n: openIncidents ?? "…" }) : registerOnly ? t("locations.start_warn") : t("locations.resume_warn")}</p>
           <label className="field">{t("locations.reason")}
             <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="watch-reason" />
           </label>
           <div className="person-foot">
             <button type="button" className={p.monitored ? "btn danger" : "btn"} disabled={reason.trim().length < 5} onClick={() => void go()} data-testid="watch-confirm">
-              {p.monitored ? t("locations.stop") : t("locations.resume")}
+              {p.monitored ? t("locations.stop") : registerOnly ? t("locations.start") : t("locations.resume")}
             </button>
             <button type="button" className="btn secondary" onClick={() => setOpen(false)}>{t("locations.cancel")}</button>
           </div>
@@ -142,6 +150,9 @@ export function Assets() {
     }, { replace: true });
   // Citizen reported: the reports themselves, or the places made from them (D-063).
   const tab: "list" | "citizen" = group === "citizen" && sub !== "places" ? "citizen" : "list";
+  // Lakes: the watched ones, or the tank register of those not watched yet (D-088).
+  const inRegister = group === "lakes" && sub === "register";
+  const registerCount = useRegisterCount();
   const landKinds = (cats.data?.items ?? []).filter((c) => groupOf(c.name) === "lands");
   const planned = landKinds.find((c) => c.name === sub && c.status === "planned");
   // District, mandal and village, in the address (D-069).
@@ -175,6 +186,10 @@ export function Assets() {
   usePageTitle(t("assets.title"));
   const { data: versions } = useAsync(() => (selected ? api<{ features: any[] }>(`/assets/${selected}/boundaries`) : Promise.resolve(null)), [selected]);
   const { data: register } = useAsync(() => (selected ? api<any>(`/assets/${selected}/register`) : Promise.resolve(null)), [selected]);
+  const listedSelected = selected ? all.find((f) => f.id === selected) : undefined;
+  const { data: unlisted, reload: reloadUnlisted } = useAsync(
+    () => (selected && data && !listedSelected ? api<any>(`/assets/${selected}`) : Promise.resolve(null)), [selected, data, !!listedSelected]);
+  const selectedFeature = listedSelected ?? unlisted ?? undefined;
 
   const mapFc = useMemo(
     () => ({
@@ -248,6 +263,19 @@ export function Assets() {
           ]}
         />
       )}
+      {group === "lakes" && (
+        <Segmented
+          label={t("locations.lake_views")}
+          className="sub-tabs"
+          value={inRegister ? "register" : "all"}
+          onChange={(k) => go("lakes", k)}
+          options={[
+            { value: "all", testId: "lake-view-watched", label: t("locations.lakes_watched"), count: counts.lakes },
+            { value: "register", testId: "lake-view-register", label: t("locations.lakes_register"), count: registerCount },
+          ]}
+        />
+      )}
+      {inRegister && <TankRegister />}
       {group === "citizen" && (
         <Segmented
           label={t("locations.citizen_views")}
@@ -261,7 +289,7 @@ export function Assets() {
         />
       )}
       {planned && <PlannedKind c={planned} />}
-      {!planned && (<>
+      {!planned && !inRegister && (<>
       <section className="asset-registry-filters" data-testid="registry-filters" aria-label={t("assets.registry_filters")}>
         <AreaFilter places={places} value={area} onChange={setArea} />
         {(area.district || area.mandal || area.village) && (
@@ -338,8 +366,8 @@ export function Assets() {
           </TableRegion>
         </section>
       )}
-      {selected && all.find((f) => f.id === selected) && (
-        <WatchControl assetId={selected} p={all.find((f) => f.id === selected)!.properties} onChanged={() => { reload(); cats.reload(); }} />
+      {selected && selectedFeature && (
+        <WatchControl assetId={selected} p={selectedFeature.properties} onChanged={() => { reload(); reloadUnlisted(); cats.reload(); }} />
       )}
       {selected && <WeeklyRecord assetId={selected} />}
       {selected && <Documents assetId={selected} />}

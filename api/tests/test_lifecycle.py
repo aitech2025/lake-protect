@@ -250,6 +250,31 @@ def test_the_same_change_again_is_recorded_not_duplicated(db):
     assert db.scalar(select(func.count()).select_from(Alert)) == 1
 
 
+def test_a_record_before_the_cut_off_seen_again_is_not_recorded_twice(db):
+    """detect-v3 compares with 2015 every week (D-090): a change kept as a record before the cut-off is
+    seen again each week and stays one record."""
+    asset = make_asset(db)
+    legacy = dict(first_changed=dt.date(2024, 11, 20), last_clear=dt.date(2023, 12, 1))
+    _, first = ingest(db, asset, at=T0, **legacy)
+    assert (first.state, first.resolution) == ("CLOSED", "auto")
+    out, again = ingest(db, asset, at=at(7), **legacy)
+    assert out["outcome"] == "recorded_on_closed_incident" and again.id == first.id
+    assert db.scalar(select(func.count()).select_from(Alert)) == 1
+
+
+def test_a_dismissed_change_seen_again_unchanged_stays_on_its_incident(db, client):
+    team = Team(db)
+    asset = make_asset(db)
+    _, first = ingest(db, asset, at=T0)
+    decide(db, first, team.senior, "DISMISSED")
+    incidents.transition(db, first, "CLOSED", actor=team.senior, note="Dismissed", at=at(3))
+    out, again = ingest(db, asset, at=at(30))
+    assert out["outcome"] == "recorded_on_closed_incident" and again.id == first.id
+    # It began after the incident was closed: a new incident, linked to the earlier one.
+    out, later = ingest(db, asset, at=at(60), first_changed=dt.date(2025, 7, 25), last_clear=dt.date(2025, 7, 15))
+    assert out["outcome"] == "created" and later.id != first.id and later.related_alert_id == first.id
+
+
 def test_a_change_seen_again_after_dismissal_opens_a_linked_incident(db, client):
     team = Team(db)
     asset = make_asset(db)

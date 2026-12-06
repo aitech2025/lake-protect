@@ -27,7 +27,8 @@ class InspectionRefused(Exception):
 
 
 def record(db: Session, asset: Asset, user: User, *, outcome: str, notes: str, observed_at: dt.datetime,
-           lat: float | None, lon: float | None, photos: list[bytes], alert_id: int | None) -> AssetInspection:
+           lat: float | None, lon: float | None, photos: list[bytes], alert_id: int | None,
+           gps_accuracy_m: float | None = None) -> AssetInspection:
     from app.citizen.service import clean_photo
 
     notes = (notes or "").strip()
@@ -37,6 +38,10 @@ def record(db: Session, asset: Asset, user: User, *, outcome: str, notes: str, o
         raise InspectionRefused("Inspection notes are required")
     if (lat is None) != (lon is None):
         raise InspectionRefused("Give both GPS coordinates, or neither")
+    if lat is None:
+        gps_accuracy_m = None  # an accuracy belongs to a position
+    if gps_accuracy_m is not None and not 0 <= gps_accuracy_m <= 100_000:
+        raise InspectionRefused("The GPS accuracy must be a distance in metres")
     if len(photos) > MAX_PHOTOS:
         raise InspectionRefused(f"At most {MAX_PHOTOS} inspection photos are allowed")
     if alert_id is not None and db.scalar(select(Alert.id).join(Candidate, Candidate.id == Alert.candidate_id)
@@ -57,7 +62,8 @@ def record(db: Session, asset: Asset, user: User, *, outcome: str, notes: str, o
         keys.append(key)
         hashes.append(hashlib.sha256(clean).hexdigest())
     row = AssetInspection(asset_id=asset.id, alert_id=alert_id, inspector_id=user.id, observed_at=observed_at, lat=lat, lon=lon,
-                          outcome=outcome, notes=notes, photo_paths=keys, photo_sha256=hashes)
+                          outcome=outcome, notes=notes, photo_paths=keys, photo_sha256=hashes,
+                          gps_accuracy_m=round(gps_accuracy_m, 2) if gps_accuracy_m is not None else None)
     db.add(row)
     db.flush()
     chain.record(db, actor_id=user.id, action="asset.inspection_recorded", entity="asset", entity_id=asset.id,

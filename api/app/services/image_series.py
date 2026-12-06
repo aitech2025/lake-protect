@@ -25,6 +25,9 @@ MAX_ATTEMPTS = 3
 MAX_FRAMES = 24
 MAX_PNG_BYTES = 6 * 1024 * 1024
 SOURCES = {"sentinel-2", "bhoonidhi"}
+# The temporal analysis (D-087): at most this many looks, and this much JSON.
+MAX_ANALYSIS_POINTS = 150
+MAX_ANALYSIS_BYTES = 400_000
 
 
 class SeriesError(ValueError):
@@ -79,6 +82,8 @@ def as_dict(s: ImageSeries, names: dict[int, str] | None = None) -> dict:
         "attempts": s.attempts, "done_at": s.done_at.isoformat() if s.done_at else None, "detail": s.detail,
         "frames": [{k: v for k, v in f.items() if k != "key"} | {"n": i, "has_image": bool(f.get("key"))} for i, f in enumerate(s.frames or [])],
         "isro_scenes": s.isro_scenes or [],
+        # What each clear look shows inside the incident's outline (D-087); None until the worker sends it.
+        "analysis": s.analysis or None,
     }
 
 
@@ -119,7 +124,7 @@ def _frames(s: ImageSeries, body: dict, at: dt.datetime, first: int = 0) -> list
             raise SeriesError("An image cannot be acquired in the future")
         if f.get("source") not in SOURCES:
             raise SeriesError(f"Unknown image source {f.get('source')}")
-        out = {k: f.get(k) for k in ("date", "source", "sensor", "scene_id", "cloud_pct", "clear_pct", "resolution_m", "bands", "note")}
+        out = {k: f.get(k) for k in ("date", "source", "sensor", "scene_id", "cloud_pct", "clear_pct", "resolution_m", "bands", "note", "outline")}
         out["date"] = date.isoformat()
         if f.get("png_b64"):
             png = base64.b64decode(f["png_b64"])
@@ -143,6 +148,42 @@ def record_standard(db: Session, s: ImageSeries, body: dict, at: dt.datetime) ->
     return s
 
 
+def _analysis(raw, at: dt.datetime) -> dict:
+    """The worker's temporal analysis, checked: a dict, a bounded number of looks, none in the future."""
+    import json
+
+    if not isinstance(raw, dict):
+        raise SeriesError("The analysis must be an object")
+    points = raw.get("points") or []
+    if not isinstance(points, list) or len(points) > MAX_ANALYSIS_POINTS:
+        raise SeriesError(f"The analysis holds at most {MAX_ANALYSIS_POINTS} looks")
+    for p in points:
+        if not isinstance(p, dict) or not isinstance(p.get("cover"), dict):
+            raise SeriesError("Each look of the analysis needs its land cover")
+        try:
+            day = dt.date.fromisoformat(str(p.get("date"))[:10])
+        except ValueError as exc:
+            raise SeriesError("Each look of the analysis needs its date") from exc
+        if day > at.date():
+            raise SeriesError("A look cannot be acquired in the future")
+    if len(json.dumps(raw)) > MAX_ANALYSIS_BYTES:
+        raise SeriesError("The analysis is too large")
+    return raw
+
+
+def record_analysis(db: Session, s: ImageSeries, analysis: dict, at: dt.datetime) -> ImageSeries:
+    """The worker's second answer (D-087): the temporal analysis of the incident's outline, while the
+    close-up is still being fetched. Audited with its summary."""
+    s.analysis = _analysis(analysis, at)
+    db.flush()
+    summary = s.analysis.get("summary") or {}
+    chain.record(db, actor_id=None, action="incident.image_series_analysis", entity="alert", entity_id=s.alert_id, at=at,
+                 details={"series_id": s.id, "looks": len(s.analysis.get("points") or []), "error": s.analysis.get("error"),
+                          "start_cover": (summary.get("start") or {}).get("cover"), "latest_cover": (summary.get("latest") or {}).get("cover"),
+                          "change": summary.get("change")})
+    return s
+
+
 def record(db: Session, s: ImageSeries, body: dict, at: dt.datetime) -> ImageSeries:
     """The worker's answer: the pictures are stored, the series is done, and the step is audited. With
     `append`, the close-up is added to the standard view already in (D-078)."""
@@ -150,6 +191,8 @@ def record(db: Session, s: ImageSeries, body: dict, at: dt.datetime) -> ImageSer
     frames = kept + _frames(s, body, at, first=len(kept))
     frames.sort(key=lambda f: f["date"], reverse=True)
     s.frames = frames  # each step is capped at MAX_FRAMES
+    if body.get("analysis") is not None:  # an app that took every step in one answer
+        s.analysis = _analysis(body["analysis"], at)
     s.isro_scenes = list(body.get("isro_scenes") or [])[:200]
     s.detail = (body.get("detail") or None) and str(body["detail"])[:1000]
     s.status, s.done_at = "done", at

@@ -12,9 +12,14 @@ review it, retain the source records and boundary versions, route it to the rele
 publish a monthly summary. A satellite observation is evidence of physical change, not a legal
 finding. The system must not label a place illegal or recommend demolition.
 
-The current app uses real lake locations and OpenStreetMap outlines. The owner removed the fictional
-demo world and demo maps (D-065), but kept the demo role accounts for sign-in. There are currently
-99 ORR-area lake assets. Their OSM boundaries are `derived`, so real detections stop at `WATCH_LIST`
+The current app uses real lake locations. The owner removed the fictional demo world and demo maps
+(D-065), but kept the demo role accounts for sign-in. Since D-088 and D-089 the State's tank files are
+the only lake register: the Irrigation and CAD tank inventory and HYDRAA's ORR tanks, loaded through
+the asset engine. Tanks inside the ORR are watched; the rest are listed in the tank register, not
+watched, until the admin starts one. HYDRAA's outline is current where it has one, else the
+inventory's. The 99 OpenStreetMap lakes and everything recorded on them were discarded on 5 Dec 2026
+(D-089); `data/assets.geojson` is now only the browser tests' fixture (`LP_RESET_REGISTER=osm`) and
+input to detection experiments. Never load it into the live register. All outlines are `derived`, so real detections stop at `WATCH_LIST`
 until an official boundary is loaded. Do not imply that a real case has completed the field or legal
 workflow. The scored blind backtest (M3) has not been run; there is no accuracy result to claim.
 
@@ -58,8 +63,11 @@ languages.
 | Translations | `web/src/i18n/en.json`, `te.json` | Add/update both locales for user-facing strings. |
 | API | `api/app/` | FastAPI routers, services, rules, workflow, notifications, and seed logic. |
 | Database | `api/migrations/versions/` | Alembic migrations; PostGIS is used for geometry. Preserve database invariants. |
-| Satellite pipeline | `pipeline/lake_protect/` | `lp` CLI, screening, detection, replay, basemap, and evidence-pack verification. |
-| Real lake registry | `data/assets.geojson` | OSM-derived registry; treat as input data and use its CLI workflow for regeneration. |
+| Satellite pipeline | `pipeline/lake_protect/` | `lp` CLI, screening, detection, replay, basemap, and evidence-pack verification. detect-v3 (`since.py`, D-090) compares each place with its late-2015 reference. |
+| Admin settings | `web/src/desk/Settings.tsx`, `api/app/routers/settings.py`, `api/app/services/settings.py` | D-091: baseline dates and cut-off, risk and field check rule versions (`rule_sets`), satellite pulls now (`screen_requests`). |
+| Field visit analysis | `web/src/desk/FieldAnalysis.tsx`, `GET /field-analysis` | D-091: field reports with their checks; never the field officer. |
+| OpenStreetMap lakes (test fixture) | `data/assets.geojson` | The 99 lakes of the browser tests and detection experiments since D-089; not the live register. Treat as input data. |
+| State tank files (D-088) | `source-data/`, `api/app/sources/connectors.py` (`irrigation_inventory`, `hydraa_orr`) | The lake register's source. Input data: load through the asset engine (`docs/asset-engine.md` section 7), never edit by hand. |
 | Owner decisions | `DECISIONS.md` | D-055 onward records the current data, roles, notification, dashboard, citizen, real-data and satellite-source choices. |
 
 ## Local architecture
@@ -120,7 +128,26 @@ Every incident carries a risk score (D-082, D-083, `api/app/rules/risk.yaml`): a
 append-only and audited, for officials and the admin only; the incident list is ordered by it. Never add it to a citizen page, message
 or endpoint, and never present it as a finding.
 
-Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. Never give it a tool
+Every field report gets a check (D-087, `api/app/rules/field_check.yaml`): a rule-based score of how far it
+can be relied on as evidence, append-only and audited, for the district officer, the senior official and
+the admin only. Never show it to the field officer, a citizen or Ask GeoGuard, and never present it as a
+finding.
+
+The weekly screen runs detect-v3 (D-090): every watched place is compared with its reference image of
+November to December 2015 (early 2016 where 2015 had no clear look, from Planetary Computer), and a
+change is dated with one look a year. A change already there by the cut-off becomes a closed record; one
+seen again over a closed or dismissed incident is recorded on it, not opened again. The "before" image
+is the reference, the "after" now; images are smoothed, never sharper than 10 m in detail.
+
+The admin's Settings page (D-091) keeps new versions of the baseline dates and cut-off, the risk score
+rules and the field report check rules in `rule_sets` (append-only; the newest is in force, else the
+file), and queues satellite pulls the reviewer container runs. Rule loaders take the database session
+(`risk.rules(db)`, `field_check.rules(db)`, `config.policy_cutoff_date(db)`); never read them through a
+global session. Detection thresholds stay in the pipeline rule file; only the reference dates are set in
+the app.
+
+Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. It runs on Claude or on
+Google Gemini (D-086, `LP_COPILOT_PROVIDER`); both go through `copilot._complete`. Never give it a tool
 that writes, and never send it people's details (citizens, owners, claimants) or file contents.
 
 ## Change workflow

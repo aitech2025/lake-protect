@@ -157,6 +157,9 @@ class Candidate(Base):
     after_chip: Mapped[str | None] = mapped_column(Text)
     area_growth: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
     created_at: Mapped[dt.datetime] = mapped_column(TZ, server_default="now()")
+    # The dates of the two images (migration 0026): since detect-v3 the "before" image is the reference.
+    before_chip_at: Mapped[dt.date | None] = mapped_column(Date)
+    after_chip_at: Mapped[dt.date | None] = mapped_column(Date)
 
 
 class RecordColumns:
@@ -306,6 +309,8 @@ class AssetInspection(Base):
     photo_paths: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     photo_sha256: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     created_at: Mapped[dt.datetime] = mapped_column(TZ, default=lambda: dt.datetime.now(dt.timezone.utc))
+    # Migration 0024 (D-087): the accuracy the phone gave with the GPS position.
+    gps_accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
 
 
 class OwnerClaim(Base):
@@ -429,6 +434,8 @@ class ScreenRun(Base):
     received_at: Mapped[dt.datetime] = mapped_column(TZ, server_default="now()")
     assets_total: Mapped[int] = mapped_column(Integer)
     outcomes: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # The admin's satellite pull this run answered (D-091, migration 0026); None for the weekly screen.
+    screen_request_id: Mapped[int | None] = mapped_column(ForeignKey("screen_requests.id"))
 
 
 class AssetScreen(Base):
@@ -874,6 +881,8 @@ class ImageSeries(Base):
     isro_scenes: Mapped[list] = mapped_column(JSONB, default=list)
     detail: Mapped[str | None] = mapped_column(Text)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Migration 0024 (D-087): the temporal analysis of the incident's outline, from the satellite worker.
+    analysis: Mapped[dict] = mapped_column(JSONB, default=dict)
 
 
 class RiskAssessment(Base):
@@ -891,3 +900,55 @@ class RiskAssessment(Base):
     factors: Mapped[dict] = mapped_column(JSONB)
     rule_version: Mapped[str] = mapped_column(Text)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class FieldReportAssessment(Base):
+    """Append-only: the check of a field report against its incident (D-087, migration 0024). For the
+    officials who act on the report and the admin; never shown to the field officer or a citizen."""
+
+    __tablename__ = "field_report_assessments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    field_report_id: Mapped[int] = mapped_column(ForeignKey("field_reports.id"))
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"))
+    at: Mapped[dt.datetime] = mapped_column(TZ)
+    stage: Mapped[str] = mapped_column(Text)
+    score: Mapped[Decimal] = mapped_column(Numeric(5, 1))
+    band: Mapped[str] = mapped_column(Text)
+    factors: Mapped[list] = mapped_column(JSONB)
+    attention: Mapped[list] = mapped_column(JSONB, default=list)
+    inputs: Mapped[dict] = mapped_column(JSONB)
+    rule_version: Mapped[str] = mapped_column(Text)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class RuleSet(Base):
+    """Append-only: a version of a rule set the admin keeps in the app (D-091, migration 0026). The newest
+    of a kind is in force; with none, the rule file is."""
+
+    __tablename__ = "rule_sets"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    version: Mapped[str] = mapped_column(Text)
+    body: Mapped[dict] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(TZ)
+
+
+class ScreenRequest(Base):
+    """A satellite pull the admin asks for outside the weekly schedule (D-091, migration 0026). Only its
+    status moves, forward."""
+
+    __tablename__ = "screen_requests"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    scope: Mapped[str] = mapped_column(Text)
+    district: Mapped[str | None] = mapped_column(Text)
+    asset_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), default=list)
+    note: Mapped[str] = mapped_column(Text)
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    requested_at: Mapped[dt.datetime] = mapped_column(TZ)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    started_at: Mapped[dt.datetime | None] = mapped_column(TZ)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(TZ)
+    outcome: Mapped[dict] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)

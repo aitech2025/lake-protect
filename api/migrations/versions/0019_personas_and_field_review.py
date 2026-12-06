@@ -181,12 +181,22 @@ ALTER TYPE notification_kind ADD VALUE IF NOT EXISTS 'returned';
 # Going down removes what only 0019 can hold. The guarded tables are lifted for that one delete;
 # the added notification kinds stay in the type, unused, as 0009 and 0010 leave theirs.
 DOWN = r"""
+-- With them go their reminders and not-acknowledged notices (about_id), in the same statement, so
+-- the reference between them holds until both are gone (D-089: found on the first reset after an
+-- incident had a reminder).
 ALTER TABLE notification_deliveries DISABLE TRIGGER notification_deliveries_append_only;
 DELETE FROM notification_deliveries WHERE notification_id IN (
-    SELECT id FROM notifications WHERE kind::text IN ('incident_assigned', 'field_reported', 'recommended', 'returned'));
+    WITH RECURSIVE doomed AS (
+        SELECT id FROM notifications WHERE kind::text IN ('incident_assigned', 'field_reported', 'recommended', 'returned')
+        UNION SELECT f.id FROM notifications f JOIN doomed d ON f.about_id = d.id)
+    SELECT id FROM doomed);
 ALTER TABLE notification_deliveries ENABLE TRIGGER notification_deliveries_append_only;
 ALTER TABLE notifications DISABLE TRIGGER notifications_guard;
-DELETE FROM notifications WHERE kind::text IN ('incident_assigned', 'field_reported', 'recommended', 'returned');
+DELETE FROM notifications WHERE id IN (
+    WITH RECURSIVE doomed AS (
+        SELECT id FROM notifications WHERE kind::text IN ('incident_assigned', 'field_reported', 'recommended', 'returned')
+        UNION SELECT f.id FROM notifications f JOIN doomed d ON f.about_id = d.id)
+    SELECT id FROM doomed);
 ALTER TABLE notifications ENABLE TRIGGER notifications_guard;
 
 DROP TRIGGER alerts_recommendation_guard ON alerts;

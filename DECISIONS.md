@@ -1030,6 +1030,335 @@ The owner asked for four changes to the desk.
   - **What stays:** the citizen report page, the WhatsApp intake and its simulator, so new reports open
     new citizen incidents.
 
+### D-086: Ask GeoGuard can run on Google Gemini (owner, 1 Dec 2026)
+- **Why:** the owner asked for Gemini because Google gives a free API key. The Anthropic key in use
+  was refused for want of credit.
+- **Configuration:**
+  - **Gemini:** `LP_GEMINI_API_KEY` and `LP_GEMINI_MODEL` (default `gemini-3.8-flash`, a stable model
+    with a free tier on 1 Dec 2026).
+  - **Choosing:** `LP_COPILOT_PROVIDER` picks `gemini` or `anthropic` when both keys are set; empty
+    means Claude when its key is set, else Gemini.
+  - **Status:** `/copilot/status` gives the provider and model, and the audit log records the model of
+    each answer.
+- **How it is called:** Google's Interactions API (`POST /v1beta/interactions`), which Google now
+  recommends over `generateContent`, over plain HTTP with httpx (no new dependency).
+  - **The plan:** the same JSON schema, as `response_format`.
+  - **Not stored:** `store` is off, so Google keeps no copy of the interaction.
+- **The same three steps and rules:** plan, access-scoped search, then answer. It is read-only, has
+  the same instructions, and sends no people's details or file contents.
+- **Errors are said plainly:** a used-up free quota, a refused key, an unknown model, or a cut-off
+  answer. Google's errors may come wrapped in a list.
+- **Privacy:** Google's pricing page says free-tier content is "used to improve our products" and
+  paid-tier content is not. What goes is the question and the matching records' metadata (names,
+  areas, incident codes and states, document titles). For real government records, use a paid Gemini
+  tier or Claude. The Ask GeoGuard page names the provider in use.
+- **Checked:** against a fake Google endpoint in the tests, and against Google's real endpoint with an
+  invalid key (the refusal reads as "key was refused"). A real answer needs the owner's key.
+- **When Gemini is busy (4 Dec 2026):** Ask GeoGuard had not yet answered on the owner's key. All 22
+  questions in the audit log had failed: Google answered `503 UNAVAILABLE` ("high demand") for
+  `gemini-3.8-flash` and `gemini-3.7-flash`, or did not answer at all.
+  - **Fallback models:** `LP_GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash,gemini-2.5-flash`).
+    When a model is busy, out of free quota, not available to the key or slow to answer, the next one
+    is asked, once each. A refused key, a question Google cannot read and no internet are not tried on
+    another model. The model that answered is asked first for the rest of the question.
+  - **Time limits:** 45 seconds per model and 100 seconds per question (the desk's proxy waits 120). No
+    model is asked once less than 5 seconds are left.
+  - **What is said:** an error names the models asked, and "busy" is told apart from "needs internet".
+    The answer and the audit log record the model that answered.
+  - **Checked:** in the tests against a fake Google endpoint (busy, slow, refused, out of time). On
+    4 Dec 2026 against Google with the owner's key, on synthetic records: `gemini-3.8-flash` was busy
+    and `gemini-3.5-flash` answered (plan 3.9 s, answer 22.1 s).
+
+### D-087: The incident's outline on every picture, what each clear look shows, and a check of each field report (owner, Dec 2026)
+- **The outline on every picture:** an image series (D-074) is centred on the incident's outline, the
+  change the weekly screen found or the spot a citizen reported, and draws it in yellow on every
+  picture, standard view and close-up. The location's boundary and buffer are the other lines. A
+  picture shows four times the change, at least 1 km and at most 4 km of ground, on the location's
+  own pixel grid, so every date lines up.
+- **What each clear look shows (the temporal analysis):** after the standard view, the satellite
+  worker measures every Sentinel-2 look in which at least half of the outline is clear. It starts
+  60 days before the change's last clear look, reaches back two years at most and keeps the newest 90
+  looks.
+  - **Inside the outline:** the share of each land cover (water, vegetation, built-up, bare, other),
+    with the weekly screen's own classes, and greenness (NDVI) and wetness (MNDWI).
+  - **Around it:** the same on the ground 20 to 120 m out, when enough of it is clear, so a change of
+    the place alone can be told from a change of the whole area, such as the season.
+  - **The summary:** when the cover inside changed and whether it held. A change back to the first
+    cover is no change. A look with the outline under cloud is left out, never read as no change.
+  - **Sent and kept:** a second step from the worker (`status: analysis`), checked by the API: at most
+    150 looks and 400 kB, each look with its date and cover, none in the future. Anything else is
+    refused (422) and the series stays pending. Stored on the series (`image_series.analysis`) and
+    audited (`incident.image_series_analysis`). A failed analysis is kept with its error; the pictures
+    stand.
+  - **On the desk:** words first, then the land cover of each look as a stacked column, then greenness
+    and wetness inside and around (one chart each, never two scales), with a hover readout, arrow-key
+    steps and every figure in a table. Land cover only; officials decide what it means.
+- **A check of each field report (`field-check-v1`, `api/app/rules/field_check.yaml`):** when a field
+  report is submitted, a rule-based score from 0 to 100 of how far it can be relied on as evidence.
+  - **Place:** the visit's GPS position against the incident's outline, and the phone's own accuracy
+    figure, now sent with the report (`asset_inspections.gps_accuracy_m`).
+  - **Photos:** how many; their own time and position, read before the photo's metadata is removed,
+    of which only the gap to the visit (hours, metres) is kept; and a photo identical to one already
+    held on another visit or a citizen's report.
+  - **Timing and detail:** a visit time before the field officer was sent, a report more than 7 days
+    after the visit, and how much was written.
+  - **The satellite:** whether the report sits with what the weekly screen, the citizen report's
+    satellite check or an image series' analysis saw (a change held on two or more looks; no change
+    over three or more). A confirmed visit where the satellite saw nothing is not held against it.
+  - **Limits:** an earlier report on the incident that found otherwise counts against it; a visit
+    that could not reach the place scores 20 at most.
+  - **Bands:** 70 and over, well supported; 45 to 69, partly; under 45, weakly. Every point is listed,
+    and each point that needs a look is named.
+- **Who sees it:** the district officer, the senior official and the admin, on the incident and its
+  timeline. Never the field officer (the API leaves it out of their view of the incident and its
+  timeline), never a citizen page, message or endpoint, and never Ask GeoGuard. Like the risk score
+  (D-082), it is a triage aid, never a finding.
+- **Kept:** append-only in `field_report_assessments`, with its rule version and inputs. A database
+  trigger refuses an update or delete, and a check whose report is not on the incident. Audited as
+  `incident.field_report_checked`. The table also allows a `rescored` stage for a later re-check;
+  nothing writes it yet.
+- **Migration:** `0024_temporal_analysis_and_field_check`.
+- **Checked:** pipeline tests (outline, centring, rings, cover, cloud rule, summary, failure) and API
+  tests (scores, photo metadata, reuse, visibility, append-only, the series steps and refusals). The
+  two desk panels were rendered with synthetic figures in English and Telugu, light and dark. Not yet
+  run on a real incident's image series.
+
+### D-088: The State's tank files are the lake register (owner, 4 Dec 2026)
+- **Why:** the owner placed the Telangana and Hyderabad water-body files in `source-data/` and asked
+  for them to be the source of truth, loaded into the app.
+- **The owner's answers:**
+  - **Scope:** every tank is listed; only those in the ORR area are watched each week. The rest wait
+    in a tank register, where the admin can start watching any of them.
+  - **HYDRAA's file:** a tank's whole recorded extent (all its parts together) becomes its outline,
+    the wider line. HYDRAA's status words stay only in the stored file.
+- **The files:**
+  - `tg_waterbodies.geojson`: the Irrigation and CAD tank inventory, 37,773 polygons, keyed by
+    `OBJECTID`. Connector `irrigation_inventory`.
+  - `hydra_orr_tanks.kml`: HYDRAA's ORR tanks, 1,192 parts of 920 tanks, keyed by `ID`. Connector
+    `hydraa_orr`.
+  - `greater_hyderabad_waterbodies.geojson` is not loaded: every feature in it is also in
+    `tg_waterbodies.geojson`.
+  - Neither file carries a date. The manifest's `source_date` is the day they arrived, 4 Dec 2026,
+    and its reference says so.
+- **Status:** both load as `derived` (cohort D). Neither is a notification, so a real detection on
+  them still stops at `WATCH_LIST` until an official boundary is loaded (D-048).
+- **Which outline is current** (`sources.yaml` `outline_precedence`): at the same status, HYDRAA's
+  outline, then the inventory's, then the OpenStreetMap outlines of D-065. The winner becomes a new
+  boundary version, and the earlier outline stays as a past version, with its source. A record that
+  loses is linked to the place and changes nothing else. Two sources not in the list still go to the
+  boundary desk. `app.seed.real_assets` no longer puts an OpenStreetMap outline back over a preferred
+  source's.
+- **Matching:** besides an overlap of 0.5 (IoU), an outline lying 80% inside one place's outline, or
+  holding 80% of it, is the same place (`match_contained_share`), unless it touches another place.
+  An outline across two places, or partly over one, goes to the boundary desk as a conflict. A second
+  record in the same file on a place another record just outlined is also a conflict.
+- **Watched or listed:** a new tank inside the ORR watch area (`watch_within`,
+  `[78.22, 17.20, 78.72, 17.62]`) is watched from the start; one outside is created not watched.
+  - **Listed:** a location appears in lists, maps, counts, the Overview, the monthly page and the
+    citizen word match only when it is watched, was ever watched, or has a change on record
+    (`locations.listed_sql`). A tank that was never watched waits in the **tank register**
+    (Locations, Lakes, Tank register; `GET /assets/register`), searched on the server, area-scoped.
+  - **Starting:** the admin opens a tank and uses **Start watching**, with a reason: a
+    `monitoring_changes` row, as for Watch again. The asset page now has the watch panel too.
+  - **Adding a location over a register tank** names the tank and opens it instead.
+- **Placing:** district and mandal from the same OpenStreetMap boundaries as the real lakes (D-060)
+  where the app has them (five districts and the mandals around the ORR), so an official's area
+  matches. Elsewhere the file's own names, with the inventory's 2016 district names changed to
+  today's. Mulugu and Narayanpet (formed 2019) cannot be told apart in the inventory: their tanks
+  keep Jayashankar Bhupalpally and Mahabubnagar until district boundaries for them are loaded.
+- **Kept out:** HYDRAA's 2014 and 2023 assessment fields and each part's class are not read: not on
+  screens, not in detection. The inventory's `UID` column is removed by the privacy filter, which now
+  also reads KML. A KML file with a DOCTYPE or entities is refused.
+- **Repaired:** an outline that crosses itself is repaired and reported as a warning (32 in the
+  inventory, 1 in HYDRAA's file). A tank with no outline is refused (3 in the inventory).
+- **The audit log during a load:** a run's audit entries are now held and written together at its
+  end, in order, under the chain's lock (`chain.defer`, `chain.write_deferred`). A load of tens of
+  thousands of tanks takes about 20 minutes; appending as it went would have held the
+  lock, and every desk action that writes the audit log, for all of it. Checked on a copy: an audit
+  write during the load took 0.07 s.
+- **The database's lock table:** each new boundary locks its asset until the transaction ends
+  (`lp_boundary_insert_check`), so one run of about 38,000 new tanks needs about 38,000 locks. The
+  default table (64 per connection, about 6,400) ran out after 13,500 tanks on the rehearsal.
+  `docker-compose.yml` now starts PostgreSQL with `max_locks_per_transaction=1024` (about 100,000).
+- **An index for boundary history** (migration `0025`): the view `boundary_versions` finds each
+  version's successor by `supersedes_id`, which had no index. With 114,000 boundary rows the
+  Locations list took 281 s, the monthly page 115 s and the satellite worker's watch list 103 s on the
+  rehearsal; with the index, 1.4 s, 0.6 s and 1.7 s. The tank register answers in 0.1 to 0.8 s and
+  the Overview in under 1 s.
+- **Loaded on 5 Dec 2026** (rehearsed first on a copy of the database, with the same result; a
+  `pg_dump` of the database was taken before, `C:\lp-cache\backups\lakeprotect-pre-d088-2026-12-05.dump`).
+  The audit chain verified afterwards (119,291 entries). Import runs 3 and 4 hold every record's
+  outcome; the conflicts are listed there for the boundary desk:
+  - `hydraa_orr`: 831 tanks created, all inside the watch area; 88 of the 99 OpenStreetMap lakes
+    took HYDRAA's outline (75 by overlap, 13 lying inside or holding it); 1 conflict (tank 372 lies
+    partly over `osm-way-1161982980`).
+  - `irrigation_inventory`: 37,088 tanks created (624 inside the watch area, watched; 36,464 in the tank register); 270 linked to a HYDRAA tank whose outline stays current (216 by overlap, 54 lying inside it); 4 OpenStreetMap lakes took the inventory's outline; 408 conflicts for the boundary desk (359 lying partly over another tank, 49 a second row on a tank the file had just outlined), not loaded; 3 refused (no outline); 32 outlines repaired. 18.5 minutes.
+  - **Watched now:** 1,554 lakes (Medchal–Malkajgiri 623, Ranga Reddy 545, Sangareddy 267, Hyderabad 99, Yadadri Bhuvanagiri 20). Current outline: HYDRAA's for 919, the inventory's for 628, OpenStreetMap's for 7. 38,018 real locations in all, in 31 districts; 19 register tanks have no district in the file and outside the mapped districts, so only the admin and the senior official see them.
+- **Later (D-089):** the OpenStreetMap lakes and everything recorded on them were discarded and the
+  database rebuilt from these two files alone; the figures above describe the first load.
+- **Not done:**
+  - The Sources page sends a run as one request, which a load of this size outlasts; load these files
+    from the command line (`docs/asset-engine.md` section 7), in a one-off container
+    (`docker compose run`), so rebuilding the api container does not cut a load short.
+  - A database reset reloads only the OpenStreetMap lakes; run the two loads again after one. The
+    browser tests reset to those 99.
+  - The weekly screen now has 1,554 lakes instead of 99, so it takes longer. Until it runs, the 1,455
+    new lakes count as "without a clear look", never as "no change".
+  - At State level the Overview map draws all 1,554 lakes as dots, which overlap; grouping them by
+    district at that level is a later change.
+
+### D-089: The OpenStreetMap lakes and everything recorded on them are discarded; the State's tank files are the only register (owner, 5 Dec 2026)
+- **Why:** the owner asked to discard the 99 OpenStreetMap locations, their satellite data, the
+  incidents raised and the 3 citizen reports, so that the State's tank files (D-088) are the source
+  of truth and the next weekly screen runs on their lakes. This replaces D-065's register.
+- **How:** the records are append-only by design (boundaries, documents, source links, the audit
+  log), so they cannot be deleted one by one. The database was rebuilt with the reset tool
+  (`app.seed.reset`), and the two State files loaded again from the drop folder. Nothing was deleted
+  through a side path.
+- **What went:** the 99 OpenStreetMap lakes (88 of them had taken HYDRAA's outline as a second
+  version; those lakes are now HYDRAA's tanks from the start, with only HYDRAA's outline), 16 weekly
+  screens and their 1,584 weekly records and images, 457 changes found, 83 incidents with their
+  assignments, field reports, risk scores and evidence pack, 5 image series, 3 citizen reports (with
+  the WhatsApp test chats), 95 notifications, 2 monthly bulletins, and the audit log (119,437
+  entries). Their files went too: chips, weekly images, image series, satellite reviews, field
+  photos, documents, packs, bulletins, the email outbox.
+- **Kept, as backups** in `C:\lp-cache\backups\` (outside OneDrive): `lakeprotect-pre-d089-2026-12-05.dump`
+  (the whole database before the rebuild, audit log included), `files-pre-d089-2026-12-05.tgz` (the
+  generated files) and `reports-screen/2026-12-04/` (the last weekly screen of the 99, moved out of
+  the repo so it cannot be replayed onto the new register).
+- **Carried over, through the app as the admin** (audited as such): the admin's own changes since
+  the accounts and satellite sources were seeded. Sentinel-2 and Sentinel-1 at 5 m resolution (25
+  Nov); the two commercial sources switched off (26 Nov); the district officer's areas, Medchal–
+  Malkajgiri and Ranga Reddy (30 Nov). The accounts are otherwise exactly as `data/accounts.yml`
+  (D-072), and the seven role accounts it had switched off are not recreated. The admin had changed
+  no names or contact details through the app; the senior official is now named "Demo Senior
+  Official", as in that file, and the admin and the senior official carry its placeholder `.invalid`
+  contact details, which they lacked before. Account numbers changed, so everyone signs in again.
+- **The register now:** 38,014 tanks, each with one outline version: 920 from HYDRAA's ORR file,
+  all watched, and 37,094 from the Irrigation inventory, of which 630 inside the ORR are watched and
+  36,464 wait in the tank register. 1,550 watched in all: Medchal–Malkajgiri 623, Ranga Reddy 541,
+  Sangareddy 267, Hyderabad 99, Yadadri Bhuvanagiri 20. 19 tanks have no district. HYDRAA's run had
+  no conflict, now that there was no OpenStreetMap lake to meet. The inventory's run kept HYDRAA's
+  outline for 271 tanks found in both files, left 405 conflicts on the Sources page for a person to
+  settle (as in D-088), refused 3 rows and repaired 32 outlines. Both runs took 16.5 minutes.
+- **The next screen:** with no earlier screen on record, the scheduled screener started the first
+  weekly screen of these lakes when it was switched back on, at 09:58 IST on 5 Dec 2026. It searches
+  the Sentinel-2 catalogue from 31 Jan 2022 over the 1,550 lakes, about 16 times the work of a screen
+  of the 99. Until a lake has a clear look it shows as "without a clear look", never as "no change".
+  Later screens follow weekly.
+- **The reset tool from now on** (`LP_RESET_REGISTER`): by default it rebuilds with the State's tank
+  files from the drop folder (about 20 minutes), then refreshes the database's planner statistics
+  (without them the watch list took 13.6 s instead of 3.2 s). `osm` gives the 99 OpenStreetMap lakes, the fixed
+  world of the browser tests (`scripts/e2e.sh` sets it); `data/assets.geojson` stays as their
+  fixture and as input to the detection experiments (`lp detect`), never the live register. A reset
+  now also clears every kind of generated file, not only the older ones.
+- **A fault found on the way:** going down past migration `0019` failed when an incident
+  notification had a reminder pointing to it. The downgrade now removes the reminders with it. Found
+  and fixed on a copy of the database before the live rebuild.
+- **Checked:** the teardown, and the reset with the browser tests' lakes (99 lakes, generated files
+  cleared, base map kept), rehearsed on a copy of the database. After the rebuild: no incidents,
+  changes, screens, citizen reports, notifications or bulletins; no lake from OpenStreetMap; the
+  audit chain verifies; 560 API tests pass; the desk's screens answer in 0.6 to 2.9 s; read-only
+  browser checks of the Overview, Locations, the tank register (English and Telugu), a tank page,
+  Incidents, Citizen reports and Satellites show no console errors. The browser test suite was not
+  run: it resets the database it runs on.
+
+### D-090: Every place is compared with late 2015; clearer images; spectral indices fixed (owner, 5 Dec 2026)
+- **Why:** the owner found the detection unreliable and the satellite images unclear, and asked for
+  three things: clearer images with the change highlighted, spectral indices that work, and a 2015
+  baseline: an image of each place in 2015 as the source image, with the latest run compared to it.
+  Asked how to use it, the owner chose: every change since 2015 is found and dated by year, and a
+  change already there by the cut-off (19 Jul 2024, D-039) becomes a closed "before the cut-off" record;
+  the lake, its buffer and the watch ring all raise incidents; the 94 incidents of the first screen
+  of the tank register are discarded and every lake screened again.
+- **What was wrong with the indices** (found on the 94 incidents): (1) a ratio of two tiny numbers.
+  Over deep water Sentinel-2's reflectance is near zero, and since processing baseline 04.00 an offset
+  of -0.1 makes it negative, so MNDWI, NDVI and BSI took any value, often outside -1 to 1; Edula
+  Cheruvu's open water read as bare soil. (2) Dark water whose SWIR is above its green has a negative
+  MNDWI and was called land. (3) A class that sits on a threshold flips from look to look: Yerra
+  Kunta's "change" was a few hundredths of MNDWI either side of 0. (4) The before and after images
+  were two neighbouring looks, a few days apart, so the change was hard to see.
+- **The indices now** (`indices.py`, rule file `classes`): reflectance is floored at 0.005 before any
+  ratio and every index is clipped to -1 to 1; a pixel dark in both NIR and SWIR (below 0.06) is water
+  whatever its MNDWI; bare soil and built-up must be bright in SWIR (0.10 or more), so a dark wet pixel
+  is neither. A class change must also move its index by a margin (`magnitude`): MNDWI down 0.25 for
+  soil fill, NDVI down 0.20 for clearing, BSI up 0.05 for levelling, and for building NDVI down 0.20 from
+  vegetation, or BSI down 0.04 or NDBI up 0.05 from bare ground.
+- **detect-v3** (`since.py`; `rule_version: detect-v3`, `method: since_reference`): each lake's
+  reference is the clear looks of 1 Nov to 31 Dec 2015, up to three, combined per pixel (median). Earth
+  Search holds no Sentinel-2 before 2017, so 2015 and 2016 come from Microsoft's Planetary Computer, the
+  same Sentinel-2 Level-2A, with the offset applied by processing baseline; no account is needed (as
+  D-049). In late 2015 the satellite recorded only part of the area: the clearest scene covers 954 of
+  the 1,550 watched lakes. A lake with no clear look in those months takes its earliest clear looks of
+  1 Jan to 31 Mar 2016, the same dry season, and its changes carry the flag `reference_2016`. Then one
+  look a year in November to December (2016 to 2025) and the last 60 days dates the change; every
+  2015 to 2025 look is moved by whole pixels onto the current looks when that improves their match.
+  A pixel is a change when the reference and now differ by an alerting transition, the reference class
+  held in most reference looks, the new class holds in at least two current looks five days apart,
+  the index moved by the margin, the old state held before the change and the new class was rare,
+  and the change is not a one-pixel sliver (a 2 x 2 opening). Its year is the first yearly look of
+  the unbroken run of the new class. Changes before and after the cut-off are kept apart, so one
+  candidate is either a record or an incident. Every change carries `vs_reference`. The tuning margins
+  are starting values from the physics of the classes and the 94 incidents, not tuned on field truth;
+  the scored backtest (M3) has not been run on detect-v3 and there is no accuracy result to claim.
+  2015 was a drought year in Telangana, so many tanks held less water than in later Novembers;
+  water loss alone still never raises an alert.
+- **Images:** the "before" image is now the place's reference look (labelled "Reference" with its
+  date), the "after" the newest clear look of now. Pixels are enlarged smoothly (Lanczos) and lightly
+  sharpened instead of D-027's hard-edged squares; the change is outlined on both and shaded in
+  translucent yellow on the newer one; the caption says "smoothed". The images keep Sentinel-2's 10 m
+  detail: smoothing does not add any. The incident page and the evidence pack show both images'
+  own dates (new `candidates.before_chip_at` and `after_chip_at`, migration 0026), and "Compared with
+  the reference image of …".
+- **Seen again:** comparing with 2015 every week sees an old change every week. A change seen over a
+  closed or dismissed incident is now recorded on that incident ("seen again") instead of opening a
+  new one, when it adds less than the minimum area (1,000 sq m) to what the earlier incidents covered
+  and it began on or before the earlier one ended. A record the legal check closed before the cut-off
+  takes only a change the legal check would close too. Growth, or a change that began later, still
+  opens a new incident linked to the earlier one. The audit log has `recheck.seen_on_closed`.
+- **The rebuild:** backups `lakeprotect-pre-d090-2026-12-05.dump` and `files-pre-d090-2026-12-05.tgz`
+  in `C:\lp-cache\backups\`, and the 5 Dec screen report moved to `reports-screen/2026-12-05/`. The
+  database was rebuilt with the reset tool as in D-089 (the same 38,014 tanks, 1,550 watched; 17
+  minutes), the admin's satellite and area settings carried over through the app, and the screener
+  started the detect-v3 screen of all 1,550 lakes at once.
+- **Checked:** dry runs on five lakes (Edula Cheruvu's water is water; Yerra Kunta's threshold flips
+  are gone; a change found at Mahulva against its early 2016 reference) and the images looked at.
+  Pipeline tests: dark water with negative reflectance, indices in range, registration, the timeline,
+  a fill after and before the cut-off, no change, a hair-line flip, a change in one look only.
+
+### D-091: The admin's settings page and the field visit analysis page (owner, 5 Dec 2026)
+- **Why:** the owner asked for admin controls to change the baseline data and the risk scoring
+  rules, to run a satellite pull at any time and to run the field visit analysis, and for a page of
+  field visit analysis.
+- **Settings** (`/settings`, admin only, under Administration): four parts, each change kept as a new
+  version with the admin's reason, append-only (`rule_sets`, migration 0026) and audited.
+  - *Baseline:* the reference dates (one season, at most 120 days, from Sentinel-2's first images),
+    the fallback dates, and the cut-off. The satellite worker reads the dates from the app at every
+    run (`GET /pipeline/settings`) over its rule file, so the run's `rules_sha256` covers them. A new
+    cut-off moves the places that follow the present one; a location added with its own baseline keeps
+    it, and incidents already made keep their legal check. The detection thresholds stay in the
+    versioned pipeline rule file (AGENTS.md).
+  - *Risk score rules* and *field report check rules:* the YAML of `risk.yaml` and `field_check.yaml`,
+    edited in the page. A version is kept only if it reads, keeps every setting of the file with the
+    same kind of value, has a version name not used before, and scores sample cases from 0 to 100.
+    The newest is in force at once; with none, the file is. A new risk version scores every incident
+    again (stage `rescored`), since the incident list is ordered by it. Each score keeps its version.
+  - *Satellite pull now:* one district, chosen places (by their IDs) or every watched place, queued
+    (`screen_requests`, migration 0026; only its status moves, forward) and run by the satellite
+    worker within about five minutes. Its run is marked with the request, so it neither moves the
+    weekly schedule nor sends the week's digest. One pull at a time; a waiting one can be cancelled.
+- **Field visit analysis** (`/field-analysis`, under Analysis): every field report the person may
+  see, with its latest check (D-087): the score, the band, what needs a look and how the check was
+  made, with counts by band, the most frequent reasons, and filters kept in the URL. For the district
+  officer (their districts), the senior official and the admin; the field officer is refused, as the
+  check is never shown to them. The admin can check every report again under the rules in force
+  (stage `rescored`); a check made again reuses the hours and metres derived from the photos at
+  submission, because the photos' own times and positions are never kept. The machine-learning model
+  registry on the System page is unchanged: it ranks screen changes and is not the field check.
+- **Checked:** API tests of who may use each control, the checks on a new rule version, rescoring,
+  the baseline's limits and the moved cut-off, a pull taken, run and finished apart from the weekly
+  schedule, cancelling, the status guard, and who sees the field visit analysis.
+
 ## Errors and gaps found in CONTEXT.md
 
 ### E-001: `boundaries` is append-only but has `valid_to` (section 7, invariant 12)
@@ -1163,6 +1492,7 @@ deleted. Corrections are new rows.
 ### D-027: Demo images are synthetic and look no sharper than Sentinel
 Demo "before" and "after" chips are drawn from the fictional world file at 10 m per pixel and
 enlarged with hard pixel edges, so the demo never suggests a resolution that free data cannot give.
+(Since D-090 real images are enlarged smoothly, captioned "smoothed"; the demo world is gone, D-065.)
 Each chip carries "Demo data, synthetic image, not satellite data", and its observation row says the
 same instead of a Copernicus licence notice. Field photos are labelled drawings.
 

@@ -6,8 +6,10 @@ import { Images, RefreshCw, Satellite, X, ZoomIn } from "lucide-react";
 import { api, fmtDate, fmtDateTime } from "../api";
 import { isCasework, isFieldOfficer, useAuth } from "../auth";
 import { AuthImage, useAsync } from "../components/Bits";
+import { TemporalAnalysis, type Analysis } from "./TemporalAnalysis";
 
-type Frame = { n: number; date: string; source: string; sensor: string; scene_id: string; cloud_pct: number | null; clear_pct: number | null; resolution_m: number; bands: string; note?: string | null; has_image: boolean };
+// `outline`: the incident's polygon drawn in yellow on the picture (D-087): the change the screen found, or the reported spot.
+type Frame = { n: number; date: string; source: string; sensor: string; scene_id: string; cloud_pct: number | null; clear_pct: number | null; resolution_m: number; bands: string; note?: string | null; has_image: boolean; outline?: "detected_change" | "reported_spot" | null };
 type Scene = { id: string; collection: string; date: string | null; online: boolean; cloud_pct: number | null; clear_pct?: number | null; in_window?: boolean };
 // A close-up frame that is only the product's preview around the place (D-079), or one from before the months asked.
 const isQuickLook = (f: Frame) => (f.bands ?? "").startsWith("quick look");
@@ -16,7 +18,20 @@ type Series = {
   id: number; requested_by: string | null; requested_at: string; months: number; start_date: string; end_date: string; with_isro: boolean;
   reason: string; status: "pending" | "done" | "failed"; attempts: number; done_at: string | null; detail: string | null; frames: Frame[]; isro_scenes: Scene[];
   standard_done?: boolean;
+  analysis?: Analysis | null;
 };
+
+/** What the yellow outline on the pictures is (D-087), with the boundary and buffer colours. */
+function OutlineKey({ frames }: { frames: Frame[] }) {
+  const { t } = useTranslation();
+  const kind = frames.find((f) => f.outline)?.outline;
+  if (!kind) return null;
+  return (
+    <p className="small muted series-outline" data-testid="series-outline">
+      <i className="swatch-change" aria-hidden="true" />{t(kind === "reported_spot" ? "series.outline_spot" : "series.outline_change")} {t("series.outline_rest")}
+    </p>
+  );
+}
 const MONTHS = [1, 3, 6, 12];
 type Opened = { alertId: number; series: number; frame: Frame };
 
@@ -83,8 +98,15 @@ function SeriesCard({ alertId, s, onOpen, code }: { alertId: number; s: Series; 
         {!standardIn ? <p className="small muted series-waiting">{t("series.standard_wait")}</p>
           : standard.length > 0 ? <Strip alertId={alertId} s={s} frames={standard} onOpen={onOpen} />
           : <p className="banner warn small">{t("series.none_clear")}</p>}
+        <OutlineKey frames={s.frames} />
         {note.standard && <p className="small muted">{note.standard}</p>}
       </section>
+
+      {s.analysis ? (
+        <section className="series-view" data-testid="series-analysis"><TemporalAnalysis analysis={s.analysis} /></section>
+      ) : pending && standardIn && s.frames.some((f) => f.outline) ? (
+        <p className="small muted series-waiting" data-testid="analysis-wait">{t("series.analysis.wait")}</p>
+      ) : null}
 
       {s.with_isro && (
         <section className="series-view" data-testid="series-closeup" aria-label={t("series.closeup")}>
@@ -123,6 +145,7 @@ function FrameViewer({ open, onClose }: { open: Opened; onClose: () => void }) {
         <figcaption>
           <b>{t(isQuickLook(f) ? "series.quicklook_title" : f.source === "bhoonidhi" ? "series.closeup" : "series.standard")}, {fmtDate(f.date, lang)}</b> · {f.sensor} · {t("series.pixels", { m: f.resolution_m })} · {f.bands}
           {f.clear_pct != null && <> · {t("series.clear", { pct: Math.round(f.clear_pct) })}</>}
+          {f.outline && <div className="small"><i className="swatch-change" aria-hidden="true" />{t(f.outline === "reported_spot" ? "series.outline_spot" : "series.outline_change")}</div>}
           <div className="mono small">{f.scene_id}</div>
         </figcaption>
         <button type="button" className="btn secondary sm" onClick={onClose} autoFocus><X aria-hidden="true" />{t("series.close")}</button>

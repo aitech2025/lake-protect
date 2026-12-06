@@ -1,0 +1,74 @@
+# The check of a field report against its incident (DECISIONS.md D-087).
+#
+# How far the officials who act on a field report can rely on it as evidence: was the visit at the place,
+# when it should have been, with photos that belong to it, in enough detail, and does it sit with what the
+# satellite saw. A triage aid for the district officer and the senior official (and the admin), never a
+# finding, and never shown to the field officer or a citizen. Officials decide (AGENTS.md). Every point is
+# listed beside the score, and every point that needs a look is named. Change any value here only with a
+# new version; every check stores the version it was made with.
+version: field-check-v1
+
+base: 40
+
+# --- Was the visit at the place? -----------------------------------------------------------------
+location:
+  no_gps: -20
+  # From the visit's GPS position to the incident's outline (0 inside it): the first step it is within.
+  distance:
+    - {within_m: 30, points: 20}
+    - {within_m: 100, points: 12}
+    - {within_m: 250, points: 4}
+  far: -15                 # farther than the last step
+  accuracy_good_m: 20      # the phone's own accuracy figure for the position
+  accuracy_good: 5
+  accuracy_poor_m: 50
+  accuracy_poor: -5
+
+# --- Do the photos belong to this visit? ---------------------------------------------------------
+# A photo's own time and position are read from it before they are removed; only the gap to the visit
+# (hours, metres) is kept. Many phones leave no position in a photo: that counts neither way.
+photos:
+  none: -15
+  one: 5
+  two_or_more: 10
+  taken_near_hours: 6      # a photo taken within this of the visit time
+  taken_near: 5
+  taken_far_hours: 48      # a photo taken further than this from the visit time
+  taken_far: -10
+  located_near_m: 150      # a photo taken within this of the incident's outline
+  located_near: 5
+  located_far_m: 500
+  located_far: -10
+  reused: -15              # a photo identical to one already held on another visit or a citizen's report
+
+# --- When ----------------------------------------------------------------------------------------
+timing:
+  assignment_grace_minutes: 60
+  visit_before_assignment: -15   # the visit time is before the field officer was sent
+  late_report_days: 7
+  late_report: -5                # the report came in more than this after the visit
+
+# --- How much the officer wrote ------------------------------------------------------------------
+findings:
+  detailed_words: 25
+  detailed: 5
+  brief_words: 8
+  brief: -5
+
+# --- Does it sit with what the satellite saw? ----------------------------------------------------
+# "Saw a change": the weekly screen found it, the citizen report's satellite check found one within
+# 150 m, or an image series' analysis saw the land cover inside the outline change. "Saw none": clear
+# looks with no change. Small works may not show from space, so a confirmed visit where the satellite saw
+# none is not held against the report.
+satellite:
+  agrees: 10
+  disagrees_strong: -10    # a false alarm where the change held on radar or on later weekly screens
+  disagrees: -5            # a false alarm where the satellite saw a change
+
+earlier_report_differs: -5 # an earlier report on this incident found otherwise
+
+cannot_access_max: 20      # a visit that could not reach the place cannot support a decision
+
+bands:
+  high: 70    # 70 and over
+  medium: 45  # 45 to 69; under 45 is low

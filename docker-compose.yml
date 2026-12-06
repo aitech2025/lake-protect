@@ -31,6 +31,12 @@ x-api-env: &api-env
   # Ask GeoGuard (D-071): off until a key is set. Questions and the matching records' metadata go to Anthropic.
   LP_ANTHROPIC_API_KEY: ${LP_ANTHROPIC_API_KEY:-}
   LP_COPILOT_MODEL: ${LP_COPILOT_MODEL:-claude-opus-5-5}
+  # Or Google Gemini (D-086): set LP_GEMINI_API_KEY; LP_COPILOT_PROVIDER=gemini picks it when both keys are set.
+  LP_COPILOT_PROVIDER: ${LP_COPILOT_PROVIDER:-}
+  LP_GEMINI_API_KEY: ${LP_GEMINI_API_KEY:-}
+  LP_GEMINI_MODEL: ${LP_GEMINI_MODEL:-gemini-3.8-flash}
+  # Asked in turn, once each, when that model is busy or out of free quota (comma-separated).
+  LP_GEMINI_FALLBACK_MODELS: ${LP_GEMINI_FALLBACK_MODELS:-gemini-3.5-flash,gemini-2.5-flash}
   # ISRO's Bhoonidhi catalogue (D-074): the State's account, for image series. Empty: not used.
   LP_BHOONIDHI_USER: ${LP_BHOONIDHI_USER:-}
   LP_BHOONIDHI_PASSWORD: ${LP_BHOONIDHI_PASSWORD:-}
@@ -38,6 +44,10 @@ x-api-env: &api-env
 services:
   db:
     image: postgis/postgis:16-3.4
+    # Each new boundary takes a lock on its asset until the transaction ends (lp_boundary_insert_check),
+    # so loading the State's tank files (D-088, about 38,000 tanks in one run) needs a larger lock table
+    # than the default 64 per connection.
+    command: ["postgres", "-c", "max_locks_per_transaction=1024"]
     environment:
       POSTGRES_USER: ${LP_DB_USER}
       POSTGRES_PASSWORD: ${LP_DB_PASSWORD}
