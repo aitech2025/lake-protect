@@ -11,6 +11,8 @@ import { IncidentThread } from "./IncidentThread";
 import { RiskPanel, RiskPill } from "./RiskPanel";
 import { SharperImagePanel } from "./SharperImage";
 import { WhatChanged } from "./WhatChanged";
+import { VerificationPanel } from "./Verification";
+import { Scene3DPanel } from "./Scene3D";
 import { Segmented } from "../components/Segmented";
 import { DatedBracket } from "../components/DatedBracket";
 import { MapView } from "../components/MapView";
@@ -60,6 +62,7 @@ export function AlertDetail() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { user } = useAuth();
+  const [, setParams] = useSearchParams();
   const { data: a, error, status, reload } = useAsync(() => api<any>(`/alerts/${id}`), [id]);
   // A review or a decision acknowledges this person's notification: refresh the side bar's count.
   useEffect(() => {
@@ -132,6 +135,8 @@ export function AlertDetail() {
         <div className="detail-evidence">
           {/* An incident the screen found: what changed, highlighted, before anything else (D-084). */}
           <WhatChanged a={a} />
+          {/* Whether it is a lasting change of the place, line by line (D-092). */}
+          {a.verification && <VerificationPanel v={a.verification} onOpen3d={() => open3d(setParams)} />}
           {cand.has_image_pair ? (
             <>
               {!a.what_changed?.has_images && <div className="pair" data-testid="image-pair">
@@ -264,15 +269,26 @@ export function AlertDetail() {
   );
 }
 
-type Tab = "timeline" | "images" | "sharper";
-const TABS: Tab[] = ["timeline", "images", "sharper"];
+type Tab = "timeline" | "images" | "sharper" | "3d";
+const TABS: Tab[] = ["timeline", "images", "sharper", "3d"];
+
+/** Open the 3D tab and bring it into view (from the verification panel). */
+function open3d(setParams: ReturnType<typeof useSearchParams>[1]) {
+  setParams((prev) => {
+    const q = new URLSearchParams(prev);
+    q.set("tab", "3d");
+    return q;
+  }, { replace: true });
+  requestAnimationFrame(() => document.querySelector('[data-testid="incident-tabs"]')?.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
 
 /** The incident's timeline, its satellite images and the sharper image asked for, as tabs (D-079); the tab is kept in the address. */
 function EventsAndImages({ a, onDone }: { a: any; onDone: () => void }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab") as Tab | null;
-  const tab: Tab = asked && TABS.includes(asked) ? asked : "timeline";
+  const has3d = !!a.verification?.has_scene3d;
+  const tab: Tab = asked && TABS.includes(asked) && (asked !== "3d" || has3d) ? asked : "timeline";
   const pick = (next: Tab) => setParams((prev) => {
     const q = new URLSearchParams(prev);
     if (next === "timeline") q.delete("tab");
@@ -283,8 +299,10 @@ function EventsAndImages({ a, onDone }: { a: any; onDone: () => void }) {
     <div className="incident-tabs" data-testid="incident-tabs">
       <Segmented mode="tabs" label={t("incident.tabs")} value={tab} onChange={pick}
         options={[{ value: "timeline", label: t("thread.title"), testId: "tab-timeline" }, { value: "images", label: t("series.tab"), testId: "tab-images" },
-          { value: "sharper", label: t("act.sharper_title"), testId: "tab-sharper", count: a.imagery_requests?.length || null }]} />
-      {tab === "timeline" ? <IncidentThread a={a} /> : tab === "images" ? <ImageSeriesPanel a={a} /> : <SharperImagePanel a={a} onDone={onDone} />}
+          { value: "sharper", label: t("act.sharper_title"), testId: "tab-sharper", count: a.imagery_requests?.length || null },
+          ...(has3d ? [{ value: "3d" as Tab, label: t("scene3d.tab"), testId: "tab-3d" }] : [])]} />
+      {tab === "timeline" ? <IncidentThread a={a} /> : tab === "images" ? <ImageSeriesPanel a={a} /> : tab === "3d" ? <Scene3DPanel alertId={a.id} />
+        : <SharperImagePanel a={a} onDone={onDone} />}
     </div>
   );
 }

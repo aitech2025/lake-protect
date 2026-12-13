@@ -66,6 +66,7 @@ languages.
 | Satellite pipeline | `pipeline/lake_protect/` | `lp` CLI, screening, detection, replay, basemap, and evidence-pack verification. detect-v3 (`since.py`, D-090) compares each place with its late-2015 reference. |
 | Admin settings | `web/src/desk/Settings.tsx`, `api/app/routers/settings.py`, `api/app/services/settings.py` | D-091: baseline dates and cut-off, risk and field check rule versions (`rule_sets`), satellite pulls now (`screen_requests`). |
 | Field visit analysis | `web/src/desk/FieldAnalysis.tsx`, `GET /field-analysis` | D-091: field reports with their checks; never the field officer. |
+| Change verification and 3D | `pipeline/lake_protect/verify.py`, `scene3d.py`; `api/app/services/verification.py`; `web/src/desk/Verification.tsx`, `Scene3D.tsx` | D-092: detect-v4 verifies each change against the place's record before it opens an incident; `docs/verification.md`. |
 | OpenStreetMap lakes (test fixture) | `data/assets.geojson` | The 99 lakes of the browser tests and detection experiments since D-089; not the live register. Treat as input data. |
 | State tank files (D-088) | `source-data/`, `api/app/sources/connectors.py` (`irrigation_inventory`, `hydraa_orr`) | The lake register's source. Input data: load through the asset engine (`docs/asset-engine.md` section 7), never edit by hand. |
 | Owner decisions | `DECISIONS.md` | D-055 onward records the current data, roles, notification, dashboard, citizen, real-data and satellite-source choices. |
@@ -145,6 +146,13 @@ file), and queues satellite pulls the reviewer container runs. Rule loaders take
 (`risk.rules(db)`, `field_check.rules(db)`, `config.policy_cutoff_date(db)`); never read them through a
 global session. Detection thresholds stay in the pipeline rule file; only the reference dates are set in
 the app.
+
+Every change after the cut-off is verified before it opens an incident (detect-v4, D-092, `docs/verification.md`): the
+place's dense Sentinel-2 record, the lake's level, the ground around it, radar, the water record since 1984 and land
+use. Only `confirmed`, `supported` or `not_run` open one (`verification_raise`); others are withheld, kept and verified
+again each week. Verifications are append-only (`change_verifications`) and never change an incident's state. The
+incident's 3D tab shows the change on the DEM ground; its raised height is not measured. Never present a verdict as a
+finding.
 
 Ask GeoGuard (`/ask`, D-071) is read-only: plan, access-scoped search, answer. It runs on Claude or on
 Google Gemini (D-086, `LP_COPILOT_PROVIDER`); both go through `copilot._complete`. Never give it a tool

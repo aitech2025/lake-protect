@@ -72,6 +72,8 @@ export type AlertRow = {
   // The risk score of a citizen's incident (D-082), for officials.
   risk_score?: number | null;
   risk_band?: "high" | "medium" | "low" | null;
+  // Whether the change is a lasting one (D-092): the latest verification's verdict.
+  verification_verdict?: "confirmed" | "supported" | "unconfirmed" | "explained" | "not_run" | null;
   // The land cover before and after a change the screen found (D-084).
   cover_before?: string | null;
   cover_after?: string | null;

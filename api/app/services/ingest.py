@@ -11,6 +11,12 @@ Order matters (DECISIONS.md D-057):
    to that incident.
 5. An incident that stays open notifies the officials of its area and the admin (D-059). Nothing
    else does: a change closed at once, or seen again on an open incident, goes in the weekly digest.
+
+Verification (D-092): a change carries the evidence that it is a lasting change of the place, not its
+season, the lake's level or a harvest (pipeline `verify.py`). Before step 4 opens an incident, a change
+whose verdict may not raise one (`verification_raise`) is withheld: kept with its evidence, audited on its
+place, and verified again by every later screen. A change seen again on an incident adds its verification
+to that incident. A change closed at once by the legal check (before the cut-off) is never withheld.
 """
 from __future__ import annotations
 
@@ -32,6 +38,7 @@ from app.rules import config as rules
 from app.rules import legal_check, priority
 from app.services import risk
 from app.services import boundaries as bsvc
+from app.services import verification as verify_svc
 from app.storage import store
 from app.workflow import incidents as lifecycle
 
@@ -78,6 +85,9 @@ class CandidateIn(BaseModel):
     # The dates of the two images (D-090): detect-v3's "before" image is the 2015 reference.
     before_image_at: dt.date | None = None
     after_image_at: dt.date | None = None
+    # The verification of the change (D-092) and its 3D scene; an older screen sends neither.
+    verification: dict | None = None
+    scene3d: dict | None = None
 
 
 def _store_chip(asset: Asset, kind: str, b64: str | None) -> str | None:
@@ -212,6 +222,10 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
 
     if body.first_changed_at > at.date() or any(o.acquired_at > at for o in body.observations):
         raise IngestRefused("A candidate cannot use observations acquired after its ingest time")
+    try:
+        ver = verify_svc.parse(body.verification, today=at.date())
+    except ValueError as exc:
+        raise IngestRefused(str(exc)) from exc
     obs = _observations(db, body.observations, asset.is_demo)
     _check_persistence(obs)
     candidate = Candidate(
@@ -237,8 +251,22 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
     )
     db.add(candidate)
     db.flush()
+    try:
+        scene_key = verify_svc.store_scene(asset, body.scene3d) if ver else None
+    except ValueError as exc:
+        raise IngestRefused(str(exc)) from exc
     check, decision = legal_check.run(db, candidate, asset, at)
     verdict = decision.result.value
+
+    def keep_verification(alert: Alert | None, stage: str) -> None:
+        if ver is None:
+            return
+        if alert is not None and alert.candidate_id != candidate.id:  # seen again: kept on the incident's own change
+            own = db.get(Candidate, alert.candidate_id)
+            verify_svc.record(db, candidate=own, alert=alert, stage=stage, v=ver, scene_key=scene_key, at=at,
+                              is_demo=asset.is_demo, seen=candidate)
+        else:
+            verify_svc.record(db, candidate=candidate, alert=alert, stage=stage, v=ver, scene_key=scene_key, at=at, is_demo=asset.is_demo)
 
     if verdict not in lifecycle.AUTO_CLOSE:
         open_alerts = _overlapping_alerts(db, candidate, lifecycle.OPEN_STATES)
@@ -254,6 +282,7 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
                          "change_type": candidate.change_type},
                 at=at,
             )
+            keep_verification(alert, "seen_again")
             risk.assess(db, alert, at, "seen_again")  # a later screen still sees it (D-083)
             return _out(alert, candidate, check, "recorded_on_open_incident")
 
@@ -270,9 +299,21 @@ def ingest(db: Session, body: CandidateIn, *, at: dt.datetime | None = None) -> 
                      "change_type": candidate.change_type, "legal_result": verdict},
             at=at,
         )
+        keep_verification(known, "seen_again")
         return _out(known, candidate, check, "recorded_on_closed_incident")
+    if verdict not in lifecycle.AUTO_CLOSE and not verify_svc.raises(ver.verdict if ver else None):
+        # Withheld (D-092): the evidence does not show a lasting change of the place yet. Kept and verified again.
+        keep_verification(None, "screen")
+        return {
+            "outcome": "withheld_unverified", "alert_id": None, "alert_code": None, "state": None,
+            "candidate_id": candidate.id, "change_type": candidate.change_type, "area_sq_m": float(candidate.area_sq_m),
+            "first_changed_at": candidate.first_changed_at.isoformat(),
+            "verification": {"verdict": ver.verdict, "reason": ver.reason},
+            "legal_check": {"zone": check.zone, "result": check.result, "flags": check.flags, "rule_version": check.rule_version},
+        }
     related = next((a.id for a in earlier if a.resolution != "auto"), None)
     alert = _new_alert(db, candidate, asset, at, related)
+    keep_verification(alert, "screen")
     risk.assess(db, alert, at, "detected")  # at once, before any review (D-083)
     if verdict in lifecycle.AUTO_CLOSE:
         lifecycle.auto_close(db, alert, verdict, at=at)

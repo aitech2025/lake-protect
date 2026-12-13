@@ -102,6 +102,15 @@ def weeks_for_asset(db: Session, asset_id: int, limit: int = 26) -> list[dict]:
     rows = db.execute(_WEEKS_SQL, {"a": asset_id, "n": limit}).mappings().all()
     alert_ids = {c["alert_id"] for r in rows for c in (r["changes"] or []) if c.get("alert_id")}
     alerts = {a.id: a for a in db.scalars(select(Alert).where(Alert.id.in_(alert_ids or {0})))}
+    # A change kept without an incident because its verification did not show a lasting change (D-092): no
+    # incident, and a verdict that may not open one.
+    from app.services import verification
+
+    bare = {int(c["candidate_id"]) for r in rows for c in (r["changes"] or []) if not c.get("alert_id")}
+    verdicts = dict(db.execute(text(
+        "SELECT DISTINCT ON (candidate_id) candidate_id, verdict FROM change_verifications WHERE candidate_id = ANY(:c) "
+        "AND alert_id IS NULL ORDER BY candidate_id, id DESC"), {"c": sorted(bare)}).all()) if bare else {}
+    withheld = {k: v for k, v in verdicts.items() if not verification.raises(v)}
     out = []
     for r in rows:
         changes = []
@@ -114,6 +123,8 @@ def weeks_for_asset(db: Session, asset_id: int, limit: int = 26) -> list[dict]:
                 "alert_state": a.state if a else None,
                 "alert_resolution": a.resolution if a else None,
                 "continues": c.get("outcome") in ("recorded_on_open_incident", "recorded_on_closed_incident"),
+                "withheld": a is None and int(c["candidate_id"]) in withheld,
+                "verdict": withheld.get(int(c["candidate_id"])) if a is None else None,
             })
         out.append({
             **{k: (v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v) for k, v in r.items() if k != "changes"},

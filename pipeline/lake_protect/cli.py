@@ -248,7 +248,8 @@ def _screen_once(api, token, as_of, asset, out, workers, dry_run, request_id: in
                     outcomes[body["outcome"]] = outcomes.get(body["outcome"], 0) + 1
                     sent.append({"asset_key": r.aoi.asset_key, **{k: body[k] for k in ("outcome", "alert_code", "state")}})
                     changes.setdefault(r.aoi.asset_key, []).append({k: body[k] for k in ("candidate_id", "alert_id", "outcome")})
-                    typer.echo(f"  -> {r.aoi.name}: {body['alert_code']} {body['outcome']} {body['state']}")
+                    shown = body["alert_code"] or f"withheld ({(body.get('verification') or {}).get('verdict')})"
+                    typer.echo(f"  -> {r.aoi.name}: {shown} {body['outcome']} {body['state'] or ''}")
                 else:
                     outcomes[f"refused_{resp.status_code}"] = outcomes.get(f"refused_{resp.status_code}", 0) + 1
                     typer.echo(f"  -> {r.aoi.name}: refused {resp.status_code} {resp.text[:200]}")
@@ -332,17 +333,73 @@ def review_reports(
     reviews = lambda: _review_once(api, token, radar, workers)  # noqa: E731
     series = lambda: _series_once(api, token)  # noqa: E731
     screens = lambda: _screen_request_once(api, token, workers)  # noqa: E731 - satellite pulls the admin asks for (D-091)
+    verifying = lambda: _verify_once(api, token, limit=5)  # noqa: E731 - incidents opened before verification (D-092)
     if not every:
         reviews()
         series()
         screens()
+        verifying()
         return
     threads = [threading.Thread(target=loop, args=(step,), name=name, daemon=True)
-               for name, step in (("reviews", reviews), ("series", series), ("screens", screens))]
+               for name, step in (("reviews", reviews), ("series", series), ("screens", screens), ("verify", verifying))]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
+
+
+@app.command("verify-incidents")
+def verify_incidents(
+    api: str = typer.Option("http://localhost:8100", envvar="LP_API_URL", help="GeoGuard API."),
+    token: str = typer.Option(..., envvar="LP_PIPELINE_TOKEN", help="Pipeline token (LP_PIPELINE_TOKEN)."),
+    limit: int = typer.Option(200, help="At most this many incidents."),
+    as_of: str = typer.Option(None, help="Verify as of this date (default today)."),
+) -> None:
+    """Verify the open incidents the weekly screen found before verification existed (D-092): each one's change
+    against its whole image record and independent sources, with its 3D scene, sent to the app. It changes no
+    incident's state: that is the officials' to decide."""
+    n = _verify_once(api, token, limit=limit, as_of=as_of)
+    typer.echo(f"Verified {n} incident(s)")
+
+
+def _verify_once(api: str, token: str, limit: int = 5, as_of: str | None = None) -> int:
+    import datetime as dt
+    from collections import defaultdict
+
+    import httpx
+
+    from lake_protect import verify
+    from lake_protect.review import aoi_for
+
+    if not verify.enabled():
+        return 0
+    day = _date(as_of) or dt.date.today()
+    with httpx.Client(base_url=api, headers={"X-Pipeline-Token": token}, timeout=300) as client:
+        items = client.get("/pipeline/verify-queue", params={"limit": limit}).raise_for_status().json()["incidents"]
+        if not items:
+            return 0
+        _apply_sources(client)
+        by_place: dict[int, list[dict]] = defaultdict(list)
+        for it in items:
+            by_place[it["asset"]["id"]].append(it)
+        aois = {k: aoi_for(v[0]) for k, v in by_place.items()}
+        cands = {k: [{**it["change"], "radar": None} for it in v] for k, v in by_place.items()}
+        start = min(verify.record_start(verify.items_dates(c)) for c in cands.values())
+        pool = verify.scene_pool(list(aois.values()), start, day, typer.echo)
+        done = 0
+        for k, its in by_place.items():
+            typer.echo(f"Verifying {len(its)} incident(s) at {aois[k].name}")
+            try:
+                res = verify.verify_place(aois[k], cands[k], verify.for_place(aois[k], pool, day), day, typer.echo)
+            except Exception as exc:  # noqa: BLE001 - one place failing is said on its incidents; the next screen tries again
+                typer.echo(f"  failed: {type(exc).__name__}: {exc}"[:200])
+                res = [{"verification": verify.not_run(f"{type(exc).__name__}: {exc}", day)} for _ in its]
+            for it, r in zip(its, res):
+                body = {"candidate_id": it["candidate_id"], "verification": r["verification"], "scene3d": r.get("scene3d")}
+                resp = client.post(f"/pipeline/verifications/{it['alert_id']}", json=body)
+                typer.echo(f"  -> {it['code']}: {r['verification']['verdict']} ({r['verification']['reason']}) {resp.status_code}")
+                done += resp.status_code == 201
+        return done
 
 
 def _series_once(api: str, token: str) -> None:
@@ -368,7 +425,9 @@ def _review_once(api: str, token: str, radar: bool, workers: int) -> None:
         for item in items:
             typer.echo(f"Review {item['id']}: incident {item['code']}, report {item['ref']}, {item['asset']['name']}")
             try:
-                results, _ = run([aoi_for(item)], look_day(item, dt.date.today()), workers=workers, use_radar=use_radar, log=typer.echo)
+                # A citizen's review answers within a minute (D-082): the weekly screen's verification is not run here.
+                results, _ = run([aoi_for(item)], look_day(item, dt.date.today()), workers=workers, use_radar=use_radar, log=typer.echo,
+                                 verify_changes=False)
                 body = result_for(item, results[0])
             except Exception as exc:  # a review that fails is reported, and tried again later
                 body = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:400]}

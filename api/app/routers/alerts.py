@@ -86,6 +86,19 @@ def get_chip(alert_id: int, which: Literal["before", "after"], user: User = Depe
     return Response(store.get_object(key), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
+@router.get("/{alert_id}/scene3d")
+def get_scene3d(alert_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    """The change's 3D scene (D-092): the ground from the Copernicus DEM, the images before and now, and each
+    changed pixel with the month it changed. As the incident's images, for whoever may see the incident."""
+    from app.services import verification
+
+    alert = access.require_alert(db, user, alert_id)
+    data = verification.scene_bytes(db, alert)
+    chain.record(db, actor_id=user.id, action="view.scene3d", entity="alert", entity_id=alert_id)
+    db.commit()
+    return Response(data, media_type="application/json", headers={"Cache-Control": "private, max-age=3600"})
+
+
 class ReviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     outcome: ReviewOutcome

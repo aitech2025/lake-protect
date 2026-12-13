@@ -195,6 +195,8 @@ export function Queue() {
                   {!r.boundary_confirmed && <span className="flag">{t("queue.boundary_unconfirmed")}</span>}
                   {r.permit_conflict && <span className="flag">{t("detail.permits")}</span>}
                   {r.related_alert_id && <span>{t("queue.seen_again")}</span>}
+                  {/* Whether the change is a lasting one (D-092). */}
+                  {r.verification_verdict && <span className={`vtag vtag-${r.verification_verdict}`} data-testid="row-verification">{t(`verification.verdict.${r.verification_verdict}`)}</span>}
                   <span className="mono">{r.code}</span>
                 </span>
               </span>

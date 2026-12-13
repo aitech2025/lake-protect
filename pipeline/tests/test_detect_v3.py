@@ -68,7 +68,7 @@ def lake_with_fill(fill_from: int | None, block=(slice(8, 14), slice(12, 18))) -
 # --- the rules --------------------------------------------------------------------------------------
 
 def test_the_rules_are_detect_v3_and_compare_with_late_2015():
-    assert rule_version() == "detect-v3" and rules()["method"] == "since_reference"
+    assert rule_version() == "detect-v4" and rules()["method"] == "since_reference"  # detect-v4 keeps v3's detection (D-092)
     ref = rules()["reference"]
     assert str(ref["start"]) == "2015-11-01" and str(ref["end"]) == "2015-12-31"
     assert str(ref["fallback_start"]) == "2016-01-01" and ref["year_months"] == [11, 12]

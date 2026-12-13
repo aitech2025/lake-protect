@@ -921,6 +921,26 @@ class FieldReportAssessment(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ChangeVerification(Base):
+    """Append-only: the evidence that a change the screen found is a lasting change of the place, not its
+    season, the lake's level or a harvest, and the verdict (D-092, migration 0027). The newest of a change is
+    in force. Physical change only; never a finding."""
+
+    __tablename__ = "change_verifications"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id"))
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.id"))
+    stage: Mapped[str] = mapped_column(Text)
+    verdict: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    scene3d: Mapped[str | None] = mapped_column(Text)
+    rule_version: Mapped[str] = mapped_column(Text)
+    seen_candidate_id: Mapped[int | None] = mapped_column(ForeignKey("candidates.id"))
+    at: Mapped[dt.datetime] = mapped_column(TZ)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class RuleSet(Base):
     """Append-only: a version of a rule set the admin keeps in the app (D-091, migration 0026). The newest
     of a kind is in force; with none, the rule file is."""

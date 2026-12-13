@@ -45,6 +45,7 @@ class RadarScene:
     orbit_state: str | None
     vv_href: str
     footprint: dict
+    vh_href: str | None = None  # cross-polarised: volume scattering from vegetation (verification, D-092)
 
     @property
     def date(self) -> dt.date:
@@ -77,7 +78,8 @@ def search(bbox_ll, start: dt.date, as_of: dt.date) -> list[RadarScene]:
         acquired = dt.datetime.fromisoformat(p["datetime"].replace("Z", "+00:00")).astimezone(dt.timezone.utc)
         if acquired > end_of_day(as_of) or "vv" not in it["assets"]:
             continue
-        out.append(RadarScene(it["id"], acquired, p.get("sat:relative_orbit"), p.get("sat:orbit_state"), it["assets"]["vv"]["href"], it["geometry"]))
+        out.append(RadarScene(it["id"], acquired, p.get("sat:relative_orbit"), p.get("sat:orbit_state"), it["assets"]["vv"]["href"], it["geometry"],
+                              (it["assets"].get("vh") or {}).get("href")))
     return sorted(out, key=lambda s: s.acquired_at)
 
 
@@ -89,13 +91,21 @@ def _signed(href: str) -> str:
 
 def read_vv(scene: RadarScene, grid: Grid, as_of: dt.date) -> np.ndarray | None:
     """Gamma0 VV (linear) on the asset grid, NaN where no data. Cached outside OneDrive."""
+    return read_pol(scene, grid, as_of, "vv")
+
+
+def read_pol(scene: RadarScene, grid: Grid, as_of: dt.date, pol: str = "vv") -> np.ndarray | None:
+    """Gamma0 of one polarisation (vv or vh, linear) on the grid, NaN where no data. Cached outside OneDrive."""
     if scene.acquired_at > end_of_day(as_of):
         from lake_protect.stac import LookAheadError
 
         raise LookAheadError(f"Radar scene {scene.id} is after as_of {as_of}")
-    path = cache_dir() / "s1" / scene.id / f"{grid.key()}.vv.npz"
+    href = scene.vv_href if pol == "vv" else scene.vh_href
+    if not href:
+        return None
+    path = cache_dir() / "s1" / scene.id / f"{grid.key()}.{pol}.npz"
     if path.exists():
-        return np.load(path)["vv"]
+        return np.load(path)[pol]
     configure_gdal()
     import rasterio
     from rasterio.enums import Resampling
@@ -103,14 +113,14 @@ def read_vv(scene: RadarScene, grid: Grid, as_of: dt.date) -> np.ndarray | None:
 
     for _ in range(3):
         try:
-            with rasterio.open(_signed(scene.vv_href)) as src:
+            with rasterio.open(_signed(href)) as src:
                 with WarpedVRT(src, crs=grid.crs, transform=grid.transform, width=grid.width, height=grid.height,
                                resampling=Resampling.nearest, src_nodata=-32768, nodata=np.nan) as vrt:
-                    vv = vrt.read(1).astype(np.float32)
-            vv[(vv <= 0) | ~np.isfinite(vv)] = np.nan
+                    band = vrt.read(1).astype(np.float32)
+            band[(band <= 0) | ~np.isfinite(band)] = np.nan
             path.parent.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(path, vv=vv)
-            return vv
+            np.savez_compressed(path, **{pol: band})
+            return band
         except Exception:
             continue
     return None

@@ -10,7 +10,11 @@
 # (indices.py). Its new margins below are starting values from the physics of the classes and the
 # incidents of the first screen of 5 Dec 2026; they are not tuned against field truth, and the scored
 # backtest (M3) has not been run on them.
-rule_version: detect-v3
+# detect-v4 (DECISIONS.md D-092) keeps detect-v3's detection unchanged and tests every change it finds
+# after the cut-off against the place's whole image record and independent sources before it may open an
+# incident (`verification` below, verify.py). Its thresholds are starting values from the physics of the
+# signals and the 6 Dec 2026 screen; the scored backtest (M3) has not been run on them either.
+rule_version: detect-v4
 # since_reference: detect-v3 (since.py). series: detect-v2's look-by-look walk (change.py).
 method: since_reference
 
@@ -162,6 +166,83 @@ radar:
   max_after_looks: 8
   seasonal_pad_days: 30
   licence_notice: "Contains modified Copernicus Sentinel data {year}"
+
+# detect-v4 (DECISIONS.md D-092): verification. Every change found after the cut-off is tested against
+# six lines of evidence, each "supports", "against" or "cannot say" (verify.py). The API opens an incident
+# only for `confirmed` and `supported` (api/app/rules/config.yaml `verification_raise`); the others are
+# recorded as withheld and every later screen tests them again.
+verification:
+  version: verify-v1
+  enabled: true
+  # The look record: from 1 November this many years before the change's first changed year, the
+  # clearest look of each half month, and every look of the last all_looks_days.
+  history_years: 4
+  all_looks_days: 90
+  min_aoi_clear: 0.4        # a look is read when this share of the place is clear
+  min_patch_clear: 0.6      # and counts for a change when this share of the change is clear
+  workers: 12
+  # 1. A break from the place's own seasons (as continuous change detection, CCDC): a mean and harmonics
+  #    fitted robustly to the looks before the change predict each later look.
+  break:
+    min_history_looks: 12
+    min_history_days: 300
+    harmonics: 2
+    harmonics_min_looks: 24  # fewer history looks: one harmonic
+    z: 3.0                   # a look is anomalous this many robust standard deviations out ...
+    min_run: 4               # ... the latest looks, this many in a row ...
+    min_run_days: 20         # ... over at least this many days
+    sigma_floor: {ndvi: 0.04, mndwi: 0.05, bsi: 0.02, ndbi: 0.03}
+    normal_window_days: 120  # "against": in the looks of this window ...
+    normal_min_looks: 4
+    normal_max_anomalous: 0.25  # ... at most this share anomalous: the place looks as usual for the season
+    strong_z: 6.0            # a break this strong outweighs a cropped field (land use)
+  # 2. Water level (land fill): the lake's own water outside the change measures its level in each look.
+  water_level:
+    min_lake_px: 20
+    min_lake_clear: 0.7
+    level_tolerance: 0.03
+    dry_level: 0.02          # below this share of water outside the change, the lake is dry: cannot say
+    wet_share: 0.5           # the spot is "under water" in a look when this share of it is water
+    min_wet_lower: 3         # supports: under water in this many earlier looks with the lake as low as now or lower
+    min_dry_higher: 3        # against: dry in this many earlier looks with the lake as full as now or a little fuller ...
+    dry_higher_share: 0.3    # ... and this share of them
+    near_band: 0.15          # "a little fuller": up to this much more of the lake under water
+    recent_days: 60
+  # 3. The ground around (20 to 120 m out) that was the same kind of ground.
+  local:
+    ring_m: [20, 120]
+    min_ring_px: 10
+    recent_days: 60
+    season_days: 45
+    supports_max_ratio: 0.35
+    against_min_ratio: 0.6
+  # 4. Sentinel-1 radar: independent of cloud and of the optical bands.
+  radar:
+    soil_fill: {pol: vv, direction: 1, min_db: 3.0}
+    building: {pol: vv, direction: 1, min_db: 3.0}
+    clearing: {pol: vh, direction: -1, min_db: 2.0}
+    levelling: {pol: vh, direction: -1, min_db: 1.5}
+    local_share: 0.5         # and beyond the ground around by this share of min_db
+    no_change_db: 1.0        # below this, radar saw no change of the kind (against, fill and building)
+    before_days: 120
+    max_after_looks: 8
+    seasonal_pad_days: 30
+  # 5. JRC Global Surface Water (every Landsat look, 1984 to 2021), land fill only.
+  water_history:
+    collection: jrc-gsw
+    supports_min_occurrence: 25
+    against_max_occurrence: 2
+    against_min_area_sq_m: 2700
+  # 6. Impact Observatory annual land use (10 m, 2017 to 2023), clearing and levelling.
+  land_use:
+    collection: io-lulc-annual-v02
+    first_year: 2017
+    last_year: 2023
+    cropped_min_years: 4
+  # The 3D scene of the change: ground from the Copernicus DEM, the images before and now.
+  scene3d:
+    dem_collection: cop-dem-glo-30
+    texture_scale: 2
 
 confidence:
   base: 0.4

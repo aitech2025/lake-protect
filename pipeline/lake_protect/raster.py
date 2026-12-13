@@ -76,8 +76,10 @@ def clear_fraction(scl: np.ndarray, aoi_mask: np.ndarray) -> float:
     return float((clear_mask(scl) & aoi_mask).sum()) / n if n else 0.0
 
 
-def read_bands(scene: Scene, grid: Grid, as_of: dt.date, pool: ThreadPoolExecutor | None = None) -> dict[str, np.ndarray]:
-    """Surface reflectance (float32) for the five bands, scale and offset applied."""
+def read_bands(scene: Scene, grid: Grid, as_of: dt.date, pool: ThreadPoolExecutor | None = None, cache: bool = True) -> dict[str, np.ndarray]:
+    """Surface reflectance (float32) for the five bands, scale and offset applied. With cache=False the
+    bands are not written to the cache (verification's long look records keep compact features instead,
+    D-092)."""
     assert_not_after(scene, as_of)
     bands = rules()["sentinel2"]["bands"]
     path = _cache_path(scene, grid, "bands")
@@ -90,8 +92,9 @@ def read_bands(scene: Scene, grid: Grid, as_of: dt.date, pool: ThreadPoolExecuto
         else:
             arrays = list(pool.map(lambda b: _read_band(scene.hrefs[b], grid, nearest=False), bands))
         raw = {b: a.astype(np.uint16) for b, a in zip(bands, arrays)}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(path, **raw)
+        if cache:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(path, **raw)
     out = {}
     for b in bands:
         scale, offset = scene.scale_offset.get(b, [1e-4, 0.0])

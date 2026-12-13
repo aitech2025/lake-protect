@@ -1359,6 +1359,74 @@ The owner asked for four changes to the desk.
   the baseline's limits and the moved cut-off, a pull taken, run and finished apart from the weekly
   schedule, cancelling, the status guard, and who sees the field visit analysis.
 
+### D-092: Every change is verified against the place's whole record before it opens an incident; the change in 3D (owner, 9 Dec 2026)
+- **Why:** the owner asked for more accurate detection, incidents that are right, and a 3D view of
+  each change. detect-v3 (D-090) dates a change with one look a year, and one look cannot tell a
+  lake drawn down for the season, a harvested field or a wet year from fill, clearing or building.
+- **detect-v4** keeps v3's detection and adds a verification stage (`pipeline/lake_protect/verify.py`,
+  rules `verification:` in `detect_rules.yaml`, version `verify-v1`). For each change after the
+  cut-off it reads a dense Sentinel-2 record of the place (the clearest look of each half month over
+  four years or more, every look of the last 90 days; Planetary Computer and Earth Search) and
+  weighs six lines of evidence:
+  - *Its own record:* a robust seasonal fit (mean and two harmonics, Tukey biweight) of the index that
+    measures the change; a break is at least 4 looks over at least 20 days that are both 3 spreads
+    and the rule file's margin from what the season expects, still out at the latest look, and not
+    gone back since.
+  - *The lake's level* (fill only): the share of the lake under water outside the change. When the
+    lake was as low or lower before and this spot was under water, fill is supported; when it was
+    as full and the spot was already dry, it is the level. A dry lake, or one at its record low,
+    cannot tell fill from its bed: held.
+  - *The ground around it* (20 to 120 m, the same kind of ground in the reference): whether the spot
+    changed much more than its surroundings over the same season.
+  - *Radar* (Sentinel-1 RTC): VV up for fill and building, VH down for clearing and levelling, with
+    the same controls for the ground around it and last year's season.
+  - *Water since 1984* (JRC Global Surface Water) and *land use 2017–2023* (Impact Observatory):
+    whether the spot was lake, and whether it is a field that is harvested.
+- **Verdicts:** `confirmed` (a lasting break, a line that tells it from the season or level, and an
+  independent source: radar, the water record or land use), `supported` (the first two only),
+  `unconfirmed` (not told apart yet, or the lines disagree), `explained` (the season, the level or a
+  harvest explains it, and radar does not disagree) and `not_run` (the test failed). Each change type
+  names the lines that tell it apart: fill the water level or the ground around it; clearing and
+  levelling the ground around it or land use; building radar or the ground around it. Radar and the
+  water record alone never confirm fill, since a lake drawn down looks the same to both.
+- **The gate:** the API opens an incident only for `confirmed`, `supported` or `not_run`
+  (`verification_raise` in `api/app/rules/config.yaml`), so a failed test never hides a change. Any
+  other change is **withheld**: kept with its evidence, audited on its place (`change.withheld`),
+  shown in the location's weekly record as held back, and verified again by every later screen. A
+  change before the cut-off still closes as a record (D-090) whatever its verdict. A change seen
+  again on an incident adds its verification to that incident (`seen_again`). Every verification is
+  kept append-only (`change_verifications`, migration 0027, guarded by trigger) with its rule version.
+- **Closer dating:** when the dense record brackets the change inside the yearly bracket, its dates
+  are used (flag `dated_by_record`), which can move a change before or after the cut-off.
+- **Incidents opened before:** the reviewer service verifies open screen-found incidents that have no
+  verification (`GET /pipeline/verify-queue`, `POST /pipeline/verifications/{id}`, stage `recheck`,
+  also `lp verify-incidents`). It never changes an incident's state: officials decide.
+- **On the incident:** the verdict, the place's record as a chart (each look, the seasonal curve, the
+  usual range, the break) and each line with its figures, for whoever may see the incident. It
+  describes physical change only and is never a finding.
+- **3D** (`pipeline/lake_protect/scene3d.py`, tab `?tab=3d`): the ground from the Copernicus DEM
+  GLO-30 (2011–2015, 30 m), the reference image (the baseline dates in force, D-091) and the newest image draped on it, the outlines, and
+  each changed 10 m pixel raised and coloured by the month the record shows it changed, with a
+  slider that replays the change. The raised height is not measured, and the page says so. The scene
+  is kept with the verification and works offline; terrain tiles are made in the browser from it.
+- **Not claimed:** no accuracy figure. The scored blind backtest (M3) has still not been run; the
+  verification was tried on the 6 Dec 2026 screen's changes only to find faults in the method.
+- **Tried (9 Dec 2026):** of the 78 changes after the cut-off on 56 places in the 6 Dec screen, 15 would
+  open an incident (10 confirmed, 5 supported), 14 are explained (the season or land use) and 49 are held
+  (the lake dry or at its record low, not told apart, or the lines disagreeing). Two faults found and
+  fixed: a change was called explained by the season even when radar measured it (now `conflict`,
+  held); and a building's radar came from the screen's check without the ground around it
+  (now its own test with that control). Of the 11 buildings, 10 show a local radar rise of 3 to 6.5 dB
+  with no optical change: held, as a lake bed drying raises radar as a building does. The 238 open
+  incidents were then verified in place (`recheck`, states unchanged): 108 were done (9 confirmed,
+  10 supported, 23 explained, 66 not confirmed yet) before the run was stopped for low memory on the
+  host; the reviewer service verifies the rest when it runs the new code.
+- **Checked:** pipeline tests on synthetic records (the fit, a lasting fill, a seasonal field, a
+  change that went back, fill against a low or dry lake, area-wide change, land use, the water
+  record, every verdict, closer dating, the look plan and the 3D months); API tests of the gate, a
+  withheld change, the cut-off, seen again, refused evidence, append-only, the worker endpoints and
+  who may see the 3D scene; the web type check.
+
 ## Errors and gaps found in CONTEXT.md
 
 ### E-001: `boundaries` is append-only but has `valid_to` (section 7, invariant 12)

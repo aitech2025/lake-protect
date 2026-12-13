@@ -192,6 +192,26 @@ def test_weekly_record_finds_changes_the_screen_did_not_list(client, db):
     assert [c["candidate_id"] for c in weeks[0]["changes"]] == [out["candidate_id"]]
 
 
+def test_weekly_record_shows_a_change_held_back_by_its_verification(client, db):
+    """D-092: a change whose verification does not show a lasting change opens no incident; the week says so."""
+    from app.services import ingest as ingest_svc
+    from tests.factories import candidate_in
+
+    real = _real(db)
+    ev = {"version": "verify-v1", "verdict": "explained", "reason": "water_level", "checked_at": "2026-11-20",
+          "lines": {"water_level": {"outcome": "against", "why": "lake_level"}}}
+    out = ingest_svc.ingest(db, candidate_in(real, first_changed=dt.date(2026, 11, 1), last_clear=dt.date(2026, 10, 25), verification=ev),
+                            at=dt.datetime(2026, 11, 20, 10, 3, tzinfo=dt.timezone.utc))
+    assert out["outcome"] == "withheld_unverified" and out["alert_id"] is None
+    body = _run([real.id])
+    body["assets"][0] |= {"status": "candidate_found",
+                          "changes": [{"candidate_id": out["candidate_id"], "alert_id": None, "outcome": out["outcome"]}]}
+    assert client.post("/pipeline/runs", json=body, headers=TOKEN).status_code == 201
+    weeks = client.get(f"/assets/{real.id}/weeks", headers=auth(make_user(db, "senior_official"))).json()["items"]
+    change = weeks[0]["changes"][0]
+    assert change["withheld"] is True and change["verdict"] == "explained" and change["alert_code"] is None
+
+
 def test_weekly_record_refuses_an_image_after_as_of_or_a_foreign_change(client, db):
     from app.services import ingest as ingest_svc
     from tests.factories import candidate_in

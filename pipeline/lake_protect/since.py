@@ -621,7 +621,7 @@ def _week_image(out: AssetResult, cur: Entry, aoi: AssetAOI, kept: list[Patch]) 
 
 
 def run(aois: list[AssetAOI], as_of: dt.date, workers: int = 16, with_chips: bool = True, use_radar: bool = True,
-        log=print) -> tuple[list[AssetResult], dict]:
+        log=print, verify_changes: bool = True) -> tuple[list[AssetResult], dict]:
     from shapely.ops import unary_union
 
     t0 = time.time()
@@ -670,6 +670,14 @@ def run(aois: list[AssetAOI], as_of: dt.date, workers: int = 16, with_chips: boo
         results.append(r)
     if len(results) >= 4:
         apply_drought_control(results)
+    verified: dict = {}
+    if verify_changes:
+        from lake_protect import verify
+
+        if verify.enabled():
+            # detect-v4 (D-092): every change after the cut-off is tested against the place's whole image record
+            # and independent sources; the API opens an incident only for a verified one.
+            verified = verify.verify_results(results, as_of, log)
     meta = {
         "as_of": as_of.isoformat(),
         "rule_version": rule_version(),
@@ -679,5 +687,6 @@ def run(aois: list[AssetAOI], as_of: dt.date, workers: int = 16, with_chips: boo
         "catalogue_start": wins[0].start.isoformat(),
         "scenes_in_catalogue": scenes_total,
         "seconds": round(time.time() - t0, 1),
+        "verification": verified,
     }
     return results, meta

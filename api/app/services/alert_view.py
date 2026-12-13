@@ -91,7 +91,8 @@ SELECT al.id, al.code, al.state::text AS state, al.resolution, al.closed_at, al.
        sr.first_changed_at AS review_first_changed, sr.change_area_sq_m AS review_change_area, sr.source AS review_source,
        (SELECT count(*) FROM citizen_reports r2 WHERE r2.alert_id = al.id) AS citizen_reports,
        fo.field_officer_id, fo.field_officer,
-       rk.score AS risk_score, rk.band AS risk_band, rk.confidence AS risk_confidence
+       rk.score AS risk_score, rk.band AS risk_band, rk.confidence AS risk_confidence,
+       vf.verdict AS verification_verdict
 FROM alerts al
 JOIN candidates c ON c.id = al.candidate_id
 JOIN assets a ON a.id = c.asset_id
@@ -101,6 +102,7 @@ LEFT JOIN LATERAL (SELECT * FROM legal_checks l WHERE l.candidate_id = c.id ORDE
 LEFT JOIN LATERAL (SELECT ia.field_officer_id, u.name AS field_officer FROM incident_assignments ia JOIN users u ON u.id = ia.field_officer_id
                    WHERE ia.alert_id = al.id ORDER BY ia.id DESC LIMIT 1) fo ON true
 LEFT JOIN LATERAL (SELECT r.score, r.band, r.confidence FROM risk_assessments r WHERE r.alert_id = al.id ORDER BY r.id DESC LIMIT 1) rk ON true
+LEFT JOIN LATERAL (SELECT v.verdict FROM change_verifications v WHERE v.candidate_id = c.id ORDER BY v.id DESC LIMIT 1) vf ON true
 WHERE (CAST(:alert_id AS bigint) IS NULL OR al.id = CAST(:alert_id AS bigint))
   AND {scope}
   AND (CAST(:asset_id AS bigint) IS NULL OR a.id = CAST(:asset_id AS bigint))
@@ -270,6 +272,12 @@ def _what_changed(db: Session, alert: Alert, cand: Candidate, observations, chec
         "reference_at": _iso(cand.before_chip_at) if "vs_reference" in (cand.flags or []) else None,
         "reference_2016": "reference_2016" in (cand.flags or []),
     }
+
+
+def _verification(db: Session, alert: Alert) -> dict | None:
+    from app.services import verification
+
+    return verification.for_alert(db, alert)
 
 
 def _risk(db: Session, alert_id: int) -> dict | None:
@@ -529,6 +537,9 @@ def detail(db: Session, alert: Alert, user: User) -> dict:
         "risk": _risk(db, alert.id),
         # What the screen saw change, for an incident it found (D-084).
         "what_changed": None if alert.origin == "citizen" else _what_changed(db, alert, cand, observations, latest),
+        # The verification of the change the screen found (D-092): the evidence that it is a lasting change of the
+        # place, line by line, and whether a 3D scene was made. Physical change only.
+        "verification": None if alert.origin == "citizen" else _verification(db, alert),
         "allowed_actions": lifecycle.allowed_actions(db, alert, user),
         "can": _can(db, alert, user),
         # What this person was sent about the incident and has not acknowledged yet, while it is

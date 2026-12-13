@@ -369,6 +369,69 @@ def post_series(series_id: int, body: SeriesResultIn, db: Session = Depends(get_
 _TILE = re.compile(r"^(\d{1,2})/(\d{1,7})/(\d{1,7})\.(jpg|png)$")
 
 
+@router.get("/pipeline/verify-queue", dependencies=[Depends(pipeline_token)])
+def verify_queue(limit: int = 25, db: Session = Depends(get_db)) -> dict:
+    """Open incidents the weekly screen found that have no verification yet (D-092): opened before
+    verification existed. The satellite worker verifies each and sends the evidence back (stage `recheck`).
+    Citizen reports and test incidents are not verified: they have their own satellite review."""
+    from app.models import Alert
+    from app.workflow import incidents as lifecycle
+
+    rows = db.execute(text(
+        """
+        SELECT al.id FROM alerts al
+        WHERE al.origin <> 'citizen' AND NOT al.is_demo AND al.state::text = ANY(:states)
+          AND NOT EXISTS (SELECT 1 FROM change_verifications v WHERE v.candidate_id = al.candidate_id)
+        ORDER BY al.id LIMIT :n
+        """), {"states": sorted(lifecycle.OPEN_STATES), "n": max(1, min(limit, 200))}).scalars().all()
+    out = []
+    for alert_id in rows:
+        alert = db.get(Alert, alert_id)
+        cand = db.get(Candidate, alert.candidate_id)
+        asset = db.get(Asset, cand.asset_id)
+        geom = db.scalar(text("SELECT ST_AsGeoJSON(geom, 7) FROM candidates WHERE id = :c"), {"c": cand.id})
+        bset = bsvc.current_boundary_set(db, asset.id)
+        out.append({
+            "alert_id": alert.id, "code": alert.code, "candidate_id": cand.id,
+            "change": {"geometry": json.loads(geom), "change_type": cand.change_type, "area_sq_m": float(cand.area_sq_m),
+                       "last_clear_at": cand.last_clear_at.isoformat() if cand.last_clear_at else None,
+                       "first_changed_at": cand.first_changed_at.isoformat(), "flags": list(cand.flags or [])},
+            "asset": {"id": asset.id, "asset_key": asset.asset_key, "name": asset.name, "baseline_date": asset.baseline_date.isoformat(),
+                      "boundaries": {k: {"version": b["version"], "status": b["status"], "geometry": b["geometry"]} for k, b in bset.items()}},
+        })
+    return {"incidents": out, "count": len(out)}
+
+
+class VerificationResultIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_id: int
+    verification: dict
+    scene3d: dict | None = None
+
+
+@router.post("/pipeline/verifications/{alert_id}", status_code=201, dependencies=[Depends(pipeline_token)])
+def post_verification(alert_id: int, body: VerificationResultIn, db: Session = Depends(get_db)) -> dict:
+    """The worker's verification of an incident's change (D-092): kept append-only and audited on the
+    incident. It changes nothing else: the incident's state is the officials' to decide."""
+    from app.models import Alert
+    from app.services import verification
+
+    alert = db.get(Alert, alert_id)
+    if alert is None or alert.candidate_id != body.candidate_id:
+        raise HTTPException(404, "No such incident with that change")
+    at = utcnow()
+    try:
+        v = verification.parse(body.verification, today=at.date())
+        asset = db.get(Asset, db.get(Candidate, alert.candidate_id).asset_id)
+        key = verification.store_scene(asset, body.scene3d)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    row = verification.record(db, candidate=db.get(Candidate, alert.candidate_id), alert=alert, stage="recheck", v=v,
+                              scene_key=key, at=at, is_demo=alert.is_demo)
+    db.commit()
+    return {"id": row.id, "verdict": row.verdict, "reason": row.reason, "scene3d": key is not None}
+
+
 @router.post("/pipeline/basemap", status_code=201, dependencies=[Depends(pipeline_token)])
 async def upload_basemap(file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     """Replace the Sentinel-2 base map with the tiles in a zip (z/x/y.jpg plus meta.json)."""

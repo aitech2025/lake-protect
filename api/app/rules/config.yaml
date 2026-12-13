@@ -76,3 +76,9 @@ field_distance_warning_m: 50
 
 # Section 8.4
 min_candidate_area_sq_m: 1000
+
+# D-092: a change the screen found opens an incident only with one of these verification verdicts. The
+# others ("unconfirmed", "explained") are kept as withheld changes and verified again by every later
+# screen. "not_run" (verification could not be made: no internet, a source down) goes on as before, so an
+# outage never hides a change. A change sent without verification (an older screen) also goes on.
+verification_raise: [confirmed, supported, not_run]

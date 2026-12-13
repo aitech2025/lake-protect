@@ -51,6 +51,11 @@ export function WeeklyRecord({ assetId }: { assetId: number }) {
                     {c.alert_code} {c.alert_state && <StatePill state={c.alert_state} />}
                   </Link>
                 )}
+                {c.withheld && (
+                  <span className="small muted week-withheld" data-testid="week-withheld" title={t("weeks.withheld_help")}>
+                    {t("weeks.withheld", { verdict: t(`verification.verdict.${c.verdict ?? "unconfirmed"}`) })}
+                  </span>
+                )}
               </span>
             ))}
           </li>
